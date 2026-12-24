@@ -8,6 +8,18 @@ Nepi DriftBridge reads your real Xbox controller, filters out unwanted stick dri
 
 ---
 
+## Download (No Building Required)
+
+Grab the latest ready-to-run Windows x64 build from **[GitHub Releases](https://github.com/Nepimeshi/nepi-driftbridge/releases/latest)**:
+
+- **`NepiDriftBridge-v1.0.0-win64.zip`** *(recommended)* — contains `NepiDriftBridge.exe` (**3.16 MB**, pure Rust) + `Recover-PhysicalController.cmd` emergency recovery script.
+- **`NepiDriftBridge.exe`** — standalone executable (no `.NET` or WebView2 runtime needed).
+- **`SHA256SUMS.txt`** — SHA-256 checksums for verification.
+
+Unzip, double-click `NepiDriftBridge.exe` (approve the UAC prompt), slide **Fix Stick Drift** until the dot stays centered, and click **START**.
+
+---
+
 ## Screenshots
 
 ### Home — One-Click Start & Simple Drift Slider
