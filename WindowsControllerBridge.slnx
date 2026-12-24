@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WindowsControllerBridge.App/WindowsControllerBridge.App.csproj" />
+    <Project Path="src/WindowsControllerBridge.Core/WindowsControllerBridge.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WindowsControllerBridge.Tests/WindowsControllerBridge.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,22 @@
+# Rust build artifacts
+rust-app/target/
+target/
+
+# .NET build & publish artifacts
+**/bin/
+**/obj/
+release/
+release-nepi/
+release-avalonia/
+*.pdb
+*.user
+*.suo
+
+# IDE & OS files
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+*.log
+*.tmp

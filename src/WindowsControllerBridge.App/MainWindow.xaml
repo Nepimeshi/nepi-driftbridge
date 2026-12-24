@@ -1,0 +1,721 @@
+<Window x:Class="WindowsControllerBridge.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:WindowsControllerBridge.App.Controls"
+        xmlns:infra="clr-namespace:WindowsControllerBridge.App.Infrastructure"
+        Title="Nepi DriftBridge"
+        Icon="Assets/NepiDriftBridge.ico"
+        Width="1040" Height="690"
+        MinWidth="900" MinHeight="620"
+        Background="{StaticResource AppBgBrush}"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <infra:BoolToVisibilityConverter x:Key="BoolToVis"/>
+        <infra:EqualityToVisibilityConverter x:Key="EqToVis"/>
+        <infra:PipelineStageToBrushConverter x:Key="StageBrush"/>
+        <infra:PipelineStageToTextConverter x:Key="StageText"/>
+        <infra:LifecycleToBrushConverter x:Key="LifecycleBrush"/>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="228"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- LEFT SIDEBAR -->
+        <Border Grid.Column="0" Background="{StaticResource SidebarBgBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
+            <Grid Margin="14,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Brand header -->
+                <StackPanel Grid.Row="0" Margin="4,0,0,18">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="28" Height="28" CornerRadius="6" Background="#122136"
+                                BorderBrush="{StaticResource AccentBrush}" BorderThickness="1.2" Margin="0,0,9,0">
+                            <Ellipse Width="12" Height="12" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" Fill="#3306B6D4"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Nepi DriftBridge" FontSize="15" FontWeight="Bold"/>
+                            <TextBlock Text="v1.0.0  •  x64" FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Navigation -->
+                <StackPanel Grid.Row="1">
+                    <TextBlock Text="WORKSPACE" Style="{StaticResource SectionLabel}" Margin="10,0,0,6"/>
+                    <RadioButton Style="{StaticResource NavButton}" Content="Dashboard" Tag="&#xE80F;" IsChecked="{Binding NavDashboard}"/>
+                    <RadioButton Style="{StaticResource NavButton}" Content="Deadzone Studio" Tag="&#xE7FC;" IsChecked="{Binding NavDeadzone}"/>
+                    <RadioButton Style="{StaticResource NavButton}" Content="Controller Diagnostics" Tag="&#xE9D9;" IsChecked="{Binding NavDiagnostics}"/>
+                    <RadioButton Style="{StaticResource NavButton}" Content="Device Management" Tag="&#xE7F4;" IsChecked="{Binding NavDevices}"/>
+
+                    <TextBlock Text="SYSTEM" Style="{StaticResource SectionLabel}" Margin="10,16,0,6"/>
+                    <RadioButton Style="{StaticResource NavButton}" Content="Dependencies" Tag="&#xE896;" IsChecked="{Binding NavDependencies}"/>
+                    <RadioButton Style="{StaticResource NavButton}" Content="Settings" Tag="&#xE713;" IsChecked="{Binding NavSettings}"/>
+                    <RadioButton Style="{StaticResource NavButton}" Content="About Nepi DriftBridge" Tag="&#xE946;" IsChecked="{Binding NavAbout}"/>
+                </StackPanel>
+
+                <!-- Bottom Emergency Action -->
+                <StackPanel Grid.Row="2" Margin="0,12,0,0">
+                    <Border Background="#111A2A" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                            CornerRadius="5" Padding="10,8" Margin="0,0,0,8">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="7" Height="7" Fill="{Binding LifecycleState, Converter={StaticResource LifecycleBrush}}" Margin="0,0,7,0"/>
+                                <TextBlock Text="{Binding LifecycleStatusLabel}" FontSize="11" FontWeight="SemiBold"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding PollingStatusText, StringFormat='Polling: {0}'}" FontSize="10"
+                                       Foreground="{StaticResource TextMutedBrush}" Margin="14,3,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Button Content="Emergency Recovery" Style="{StaticResource DangerButton}"
+                            Command="{Binding EmergencyRecoverCommand}"
+                            ToolTip="Runs HidHideCLI.exe --cloak-off immediately"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- MAIN CONTENT AREA -->
+        <Grid Grid.Column="1" Margin="20,16,20,14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- PAGE 1: DASHBOARD -->
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding ActivePage, Converter={StaticResource EqToVis}, ConverterParameter=Dashboard}">
+                <StackPanel>
+                    <!-- Header + Primary Action -->
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Dashboard" Style="{StaticResource PageTitle}"/>
+                            <TextBlock Text="Controller Deadzone Correction &amp; Virtual Gamepad Bridge" Style="{StaticResource MutedText}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{Binding StartStopButtonText}"
+                                Command="{Binding StartStopCommand}"
+                                Width="168" Height="42" FontSize="13">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource DangerBrush}"/>
+                                            <Setter Property="Foreground" Value="White"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
+
+                    <!-- Error banner -->
+                    <Border Background="#311419" BorderBrush="{StaticResource DangerBrush}" BorderThickness="1"
+                            CornerRadius="6" Padding="12,9" Margin="0,0,0,12"
+                            Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding LastError}" Foreground="#FCA5A5" TextWrapping="Wrap" FontSize="12"/>
+                    </Border>
+
+                    <!-- Pipeline Visualization -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <TextBlock Text="CONTROLLER PIPELINE" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="Automatic physical controller hiding enabled" FontSize="11"
+                                           Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="20"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="20"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="20"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="20"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0" Background="#0E1522" BorderBrush="{Binding Pipeline.PhysicalController, Converter={StaticResource StageBrush}}" BorderThickness="1.2" CornerRadius="5" Padding="8,9">
+                                    <StackPanel>
+                                        <TextBlock Text="Physical Controller" FontSize="11" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Pipeline.PhysicalController, Converter={StaticResource StageText}}" FontSize="10" Foreground="{Binding Pipeline.PhysicalController, Converter={StaticResource StageBrush}}" TextAlignment="Center" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="→" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+                                <Border Grid.Column="2" Background="#0E1522" BorderBrush="{Binding Pipeline.InputCapture, Converter={StaticResource StageBrush}}" BorderThickness="1.2" CornerRadius="5" Padding="8,9">
+                                    <StackPanel>
+                                        <TextBlock Text="Input Capture" FontSize="11" FontWeight="SemiBold" TextAlignment="Center"/>
+                                        <TextBlock Text="{Binding Pipeline.InputCapture, Converter={StaticResource StageText}}" FontSize="10" Foreground="{Binding Pipeline.InputCapture, Converter={StaticResource StageBrush}}" TextAlignment="Center" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Grid.Column="3" Text="→" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+                                <Border Grid.Column="4" Background="#0E1522" BorderBrush="{Binding Pipeline.DeadzoneProcessing, Converter={StaticResource StageBrush}}" BorderThickness="1.2" CornerRadius="5" Padding="8,9">
+                                    <StackPanel>
+                                        <TextBlock Text="Deadzone Engine" FontSize="11" FontWeight="SemiBold" TextAlignment="Center"/>
+                                        <TextBlock Text="{Binding Pipeline.DeadzoneProcessing, Converter={StaticResource StageText}}" FontSize="10" Foreground="{Binding Pipeline.DeadzoneProcessing, Converter={StaticResource StageBrush}}" TextAlignment="Center" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Grid.Column="5" Text="→" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+                                <Border Grid.Column="6" Background="#0E1522" BorderBrush="{Binding Pipeline.VirtualXbox360, Converter={StaticResource StageBrush}}" BorderThickness="1.2" CornerRadius="5" Padding="8,9">
+                                    <StackPanel>
+                                        <TextBlock Text="Virtual Xbox 360" FontSize="11" FontWeight="SemiBold" TextAlignment="Center"/>
+                                        <TextBlock Text="{Binding Pipeline.VirtualXbox360, Converter={StaticResource StageText}}" FontSize="10" Foreground="{Binding Pipeline.VirtualXbox360, Converter={StaticResource StageBrush}}" TextAlignment="Center" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Grid.Column="7" Text="→" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+                                <Border Grid.Column="8" Background="#0E1522" BorderBrush="{Binding Pipeline.HidHideProtection, Converter={StaticResource StageBrush}}" BorderThickness="1.2" CornerRadius="5" Padding="8,9">
+                                    <StackPanel>
+                                        <TextBlock Text="HidHide Protection" FontSize="11" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Pipeline.HidHideProtection, Converter={StaticResource StageText}}" FontSize="10" Foreground="{Binding Pipeline.HidHideProtection, Converter={StaticResource StageBrush}}" TextAlignment="Center" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Physical & Virtual Summary Cards -->
+                    <UniformGrid Columns="2" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Card}" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="PHYSICAL CONTROLLER" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
+                                <TextBlock Text="{Binding SelectedDeviceName}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="90"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Status" Style="{StaticResource MutedText}"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PhysicalStatusText}" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="VID / PID" Style="{StaticResource MutedText}" Margin="0,3,0,0"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedDeviceVidPid}" FontSize="12" Margin="0,3,0,0"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Live Input" Style="{StaticResource MutedText}" Margin="0,3,0,0"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PollingStatusText}" FontSize="12" Margin="0,3,0,0"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="6,0,0,0">
+                            <StackPanel>
+                                <TextBlock Text="VIRTUAL CONTROLLER" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
+                                <TextBlock Text="Xbox 360 Virtual Gamepad" FontSize="15" FontWeight="SemiBold"/>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="90"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Emulation" Style="{StaticResource MutedText}"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding VirtualStatusText}" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Windows" Style="{StaticResource MutedText}" Margin="0,3,0,0"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding VirtualVerifiedText}" FontSize="12" Margin="0,3,0,0"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="HidHide" Style="{StaticResource MutedText}" Margin="0,3,0,0"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding HidHideStatusText}" FontSize="12" Margin="0,3,0,0"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- Compact Stick Monitor -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <TextBlock Text="LIVE STICK MONITOR" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="Amber = Physical   •   Cyan = Virtual Corrected Output" FontSize="11"
+                                           Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <UniformGrid Columns="2">
+                                <StackPanel>
+                                    <controls:StickVisualizerControl Height="175" Label="Left Stick"
+                                        XValue="{Binding VirtLX}" YValue="{Binding VirtLY}"
+                                        SecondaryXValue="{Binding PhysLX}" SecondaryYValue="{Binding PhysLY}"
+                                        ShowSecondaryDot="True"
+                                        DeadzoneMode="{Binding DeadzoneMode}"
+                                        DeadzonePercent="{Binding LeftStickDeadzonePercent}"
+                                        DeadzoneXPercent="{Binding LeftStickDeadzoneXPercent}"
+                                        DeadzoneYPercent="{Binding LeftStickDeadzoneYPercent}"/>
+                                    <TextBlock Text="{Binding LeftFilterStatus}" FontSize="11" HorizontalAlignment="Center"
+                                               Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <controls:StickVisualizerControl Height="175" Label="Right Stick"
+                                        XValue="{Binding VirtRX}" YValue="{Binding VirtRY}"
+                                        SecondaryXValue="{Binding PhysRX}" SecondaryYValue="{Binding PhysRY}"
+                                        ShowSecondaryDot="True"
+                                        DeadzoneMode="{Binding DeadzoneMode}"
+                                        DeadzonePercent="{Binding RightStickDeadzonePercent}"
+                                        DeadzoneXPercent="{Binding RightStickDeadzoneXPercent}"
+                                        DeadzoneYPercent="{Binding RightStickDeadzoneYPercent}"/>
+                                    <TextBlock Text="{Binding RightFilterStatus}" FontSize="11" HorizontalAlignment="Center"
+                                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- PAGE 2: DEADZONE STUDIO -->
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding ActivePage, Converter={StaticResource EqToVis}, ConverterParameter=Deadzone}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Deadzone Studio" Style="{StaticResource PageTitle}"/>
+                            <TextBlock Text="Real-time radial and independent-axis deadzone filtering" Style="{StaticResource MutedText}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <Button Content="Reset to Defaults" Style="{StaticResource SecondaryButton}"
+                                Command="{Binding ResetDeadzonesCommand}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- Dual Live Visualizers + Readouts -->
+                    <UniformGrid Columns="2" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Card}" Margin="0,0,6,0">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,6">
+                                    <TextBlock Text="LEFT STICK" Style="{StaticResource SectionLabel}"/>
+                                    <TextBlock Text="{Binding LeftFilterStatus}" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Right"/>
+                                </Grid>
+                                <controls:StickVisualizerControl Height="185" Label="Amber = Raw  |  Cyan = Output"
+                                    XValue="{Binding VirtLX}" YValue="{Binding VirtLY}"
+                                    SecondaryXValue="{Binding PhysLX}" SecondaryYValue="{Binding PhysLY}"
+                                    ShowSecondaryDot="True"
+                                    DeadzoneMode="{Binding DeadzoneMode}"
+                                    DeadzonePercent="{Binding LeftStickDeadzonePercent}"
+                                    DeadzoneXPercent="{Binding LeftStickDeadzoneXPercent}"
+                                    DeadzoneYPercent="{Binding LeftStickDeadzoneYPercent}"/>
+                                <UniformGrid Columns="2" Margin="0,8,0,0">
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource WarningBrush}"
+                                               Text="{Binding LeftPhysicalMagnitude, StringFormat='Raw Mag : {0:0.0}%'}"/>
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentBrush}"
+                                               Text="{Binding LeftVirtualMagnitude, StringFormat='Out Mag : {0:0.0}%'}"/>
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                                               Text="{Binding PhysLX, StringFormat='Raw X   : {0}'}"/>
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"
+                                               Text="{Binding VirtLX, StringFormat='Out X   : {0}'}"/>
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                                               Text="{Binding PhysLY, StringFormat='Raw Y   : {0}'}"/>
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"
+                                               Text="{Binding VirtLY, StringFormat='Out Y   : {0}'}"/>
+                                </UniformGrid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="6,0,0,0">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,6">
+                                    <TextBlock Text="RIGHT STICK" Style="{StaticResource SectionLabel}"/>
+                                    <TextBlock Text="{Binding RightFilterStatus}" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right"/>
+                                </Grid>
+                                <controls:StickVisualizerControl Height="185" Label="Amber = Raw  |  Cyan = Output"
+                                    XValue="{Binding VirtRX}" YValue="{Binding VirtRY}"
+                                    SecondaryXValue="{Binding PhysRX}" SecondaryYValue="{Binding PhysRY}"
+                                    ShowSecondaryDot="True"
+                                    DeadzoneMode="{Binding DeadzoneMode}"
+                                    DeadzonePercent="{Binding RightStickDeadzonePercent}"
+                                    DeadzoneXPercent="{Binding RightStickDeadzoneXPercent}"
+                                    DeadzoneYPercent="{Binding RightStickDeadzoneYPercent}"/>
+                                <UniformGrid Columns="2" Margin="0,8,0,0">
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource WarningBrush}"
+                                               Text="{Binding RightPhysicalMagnitude, StringFormat='Raw Mag : {0:0.0}%'}"/>
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentBrush}"
+                                               Text="{Binding RightVirtualMagnitude, StringFormat='Out Mag : {0:0.0}%'}"/>
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                                               Text="{Binding PhysRX, StringFormat='Raw X   : {0}'}"/>
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"
+                                               Text="{Binding VirtRX, StringFormat='Out X   : {0}'}"/>
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                                               Text="{Binding PhysRY, StringFormat='Raw Y   : {0}'}"/>
+                                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"
+                                               Text="{Binding VirtRY, StringFormat='Out Y   : {0}'}"/>
+                                </UniformGrid>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- Controls -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <TextBlock Text="MODE:" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <RadioButton Content="Radial (Recommended)" IsChecked="{Binding IsRadialMode}" Margin="0,0,18,0"/>
+                                <RadioButton Content="Independent X/Y (Advanced)" IsChecked="{Binding IsIndependentMode}"/>
+                            </StackPanel>
+
+                            <StackPanel Visibility="{Binding IsRadialMode, Converter={StaticResource BoolToVis}}">
+                                <Grid>
+                                    <TextBlock Text="Left Stick Radial Deadzone" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding LeftStickDeadzonePercent, StringFormat={}{0:0.0}%}" HorizontalAlignment="Right" Foreground="{StaticResource AccentBrush}" FontWeight="Bold"/>
+                                </Grid>
+                                <Slider Minimum="0" Maximum="30" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding LeftStickDeadzonePercent}" Margin="0,2,0,10"/>
+
+                                <Grid>
+                                    <TextBlock Text="Right Stick Radial Deadzone" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding RightStickDeadzonePercent, StringFormat={}{0:0.0}%}" HorizontalAlignment="Right" Foreground="{StaticResource AccentBrush}" FontWeight="Bold"/>
+                                </Grid>
+                                <Slider Minimum="0" Maximum="30" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding RightStickDeadzonePercent}" Margin="0,2,0,4"/>
+                            </StackPanel>
+
+                            <UniformGrid Columns="2" Visibility="{Binding IsIndependentMode, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Margin="0,0,10,0">
+                                    <Grid><TextBlock Text="Left X" FontSize="12"/><TextBlock Text="{Binding LeftStickDeadzoneXPercent, StringFormat={}{0:0.0}%}" HorizontalAlignment="Right"/></Grid>
+                                    <Slider Minimum="0" Maximum="30" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding LeftStickDeadzoneXPercent}"/>
+                                    <Grid Margin="0,6,0,0"><TextBlock Text="Left Y" FontSize="12"/><TextBlock Text="{Binding LeftStickDeadzoneYPercent, StringFormat={}{0:0.0}%}" HorizontalAlignment="Right"/></Grid>
+                                    <Slider Minimum="0" Maximum="30" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding LeftStickDeadzoneYPercent}"/>
+                                </StackPanel>
+                                <StackPanel Margin="10,0,0,0">
+                                    <Grid><TextBlock Text="Right X" FontSize="12"/><TextBlock Text="{Binding RightStickDeadzoneXPercent, StringFormat={}{0:0.0}%}" HorizontalAlignment="Right"/></Grid>
+                                    <Slider Minimum="0" Maximum="30" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding RightStickDeadzoneXPercent}"/>
+                                    <Grid Margin="0,6,0,0"><TextBlock Text="Right Y" FontSize="12"/><TextBlock Text="{Binding RightStickDeadzoneYPercent, StringFormat={}{0:0.0}%}" HorizontalAlignment="Right"/></Grid>
+                                    <Slider Minimum="0" Maximum="30" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding RightStickDeadzoneYPercent}"/>
+                                </StackPanel>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Triggers & Sensitivity -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <UniformGrid Columns="2" Margin="0,0,0,10">
+                                <StackPanel Margin="0,0,10,0">
+                                    <Grid><TextBlock Text="Left Trigger Deadzone" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="{Binding LeftTriggerDeadzonePercent, StringFormat={}{0:0.0}%}" HorizontalAlignment="Right"/></Grid>
+                                    <Slider Minimum="0" Maximum="30" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding LeftTriggerDeadzonePercent}"/>
+                                </StackPanel>
+                                <StackPanel Margin="10,0,0,0">
+                                    <Grid><TextBlock Text="Right Trigger Deadzone" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="{Binding RightTriggerDeadzonePercent, StringFormat={}{0:0.0}%}" HorizontalAlignment="Right"/></Grid>
+                                    <Slider Minimum="0" Maximum="30" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding RightTriggerDeadzonePercent}"/>
+                                </StackPanel>
+                            </UniformGrid>
+
+                            <Grid><TextBlock Text="Sensitivity" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="{Binding SensitivityPercent, StringFormat={}{0:0}%}" HorizontalAlignment="Right"/></Grid>
+                            <Slider Minimum="50" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding SensitivityPercent}" Margin="0,2,0,8"/>
+
+                            <StackPanel Orientation="Horizontal">
+                                <CheckBox Content="Optional Anti-Deadzone" IsChecked="{Binding AntiDeadzoneEnabled}" Margin="0,0,14,0"/>
+                                <TextBlock Text="{Binding AntiDeadzonePercent, StringFormat={}{0:0.0}%}" VerticalAlignment="Center" Margin="0,0,8,0"
+                                           Visibility="{Binding AntiDeadzoneEnabled, Converter={StaticResource BoolToVis}}"/>
+                                <Slider Minimum="0" Maximum="30" Width="180" TickFrequency="0.5" IsSnapToTickEnabled="True"
+                                        Value="{Binding AntiDeadzonePercent}"
+                                        Visibility="{Binding AntiDeadzoneEnabled, Converter={StaticResource BoolToVis}}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- PAGE 3: CONTROLLER DIAGNOSTICS -->
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding ActivePage, Converter={StaticResource EqToVis}, ConverterParameter=Diagnostics}">
+                <StackPanel>
+                    <TextBlock Text="Controller Diagnostics" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="Live full-controller telemetry, driver state, and event log" Style="{StaticResource MutedText}" Margin="0,2,0,14"/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="BUTTON STATES (ALL 14 MIRRORED AUTOMATICALLY)" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
+                            <ItemsControl ItemsSource="{Binding Buttons}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="5" Padding="11,6" Margin="0,0,6,6" MinWidth="62" BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#0E1522"/>
+                                                    <Setter Property="BorderBrush" Value="{StaticResource BorderBrushDefault}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPressed}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource SuccessBrush}"/>
+                                                            <Setter Property="BorderBrush" Value="#34D399"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <UniformGrid Columns="2">
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Text="PHYSICAL INPUT" Style="{StaticResource SectionLabel}" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,6"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding PhysLX, StringFormat='Left X       : {0,7}'}"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding PhysLY, StringFormat='Left Y       : {0,7}'}"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding PhysRX, StringFormat='Right X      : {0,7}'}"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding PhysRY, StringFormat='Right Y      : {0,7}'}"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding PhysLT, StringFormat='Left Trigger : {0,7}'}"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding PhysRT, StringFormat='Right Trigger: {0,7}'}"/>
+                            </StackPanel>
+                            <StackPanel Margin="12,0,0,0">
+                                <TextBlock Text="VIRTUAL OUTPUT (XBOX 360)" Style="{StaticResource SectionLabel}" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,6"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding VirtLX, StringFormat='Left X       : {0,7}'}"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding VirtLY, StringFormat='Left Y       : {0,7}'}"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding VirtRX, StringFormat='Right X      : {0,7}'}"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding VirtRY, StringFormat='Right Y      : {0,7}'}"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding VirtLT, StringFormat='Left Trigger : {0,7}'}"/>
+                                <TextBlock FontFamily="Consolas" FontSize="12" Text="{Binding VirtRT, StringFormat='Right Trigger: {0,7}'}"/>
+                            </StackPanel>
+                        </UniformGrid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="DRIVER &amp; HIDHIDE STATUS" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                                <TextBlock FontSize="12" Text="{Binding PollingStatusText, StringFormat='Input Polling: {0}'}" Margin="0,0,0,3"/>
+                                <TextBlock FontSize="12" Text="{Binding DriverStatusSummary, StringFormat='Virtual Driver: {0}'}" Margin="0,0,0,3"/>
+                                <TextBlock FontSize="12" Text="{Binding HidHideStatusSummary, StringFormat='HidHide: {0}'}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="Check HidHide" Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding RefreshHidHideStatusCommand}" VerticalAlignment="Top"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="LIVE EVENT LOG" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                            <ListBox ItemsSource="{Binding EventLog}" Height="165"
+                                     Background="#0B111D" Foreground="#CBD5E1"
+                                     BorderBrush="{StaticResource BorderBrushDefault}" BorderThickness="1"
+                                     FontFamily="Consolas" FontSize="11"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- PAGE 4: DEVICE MANAGEMENT -->
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding ActivePage, Converter={StaticResource EqToVis}, ConverterParameter=Devices}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Device Management" Style="{StaticResource PageTitle}"/>
+                            <TextBlock Text="Dynamic discovery separates physical controllers from virtual Xbox 360 devices" Style="{StaticResource MutedText}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <Button Content="Refresh Devices" Style="{StaticResource SecondaryButton}"
+                                Command="{Binding RefreshDevicesCommand}" IsEnabled="{Binding CanChangeDevice}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="SELECT PHYSICAL INPUT CONTROLLER" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
+                            <ComboBox ItemsSource="{Binding Controllers}" SelectedItem="{Binding SelectedDevice}"
+                                      DisplayMemberPath="DisplayName" IsEnabled="{Binding CanChangeDevice}" Height="32"/>
+                            <Grid Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="105"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="VID / PID:" Style="{StaticResource MutedText}"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedDeviceVidPid}" FontSize="12"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="HID Instance:" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedDeviceHidPath}" FontSize="11" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="USB Parent:" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedDeviceUsbParentPath}" FontSize="11" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="DETECTED VIRTUAL CONTROLLERS (EXCLUDED FROM PHYSICAL SELECTION)" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
+                            <ItemsControl ItemsSource="{Binding VirtualControllers}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#0E1522" BorderBrush="{StaticResource BorderBrushDefault}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding FriendlyName}" FontWeight="SemiBold" FontSize="12"/>
+                                                <TextBlock Text="{Binding DeviceInstancePath}" FontFamily="Consolas" FontSize="10" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Virtual Xbox 360 devices (VID_045E&amp;PID_028E) can never be selected as physical input or hidden by HidHide."
+                                       Style="{StaticResource MutedText}" FontSize="11" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- PAGE 5: DEPENDENCIES -->
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding ActivePage, Converter={StaticResource EqToVis}, ConverterParameter=Dependencies}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Dependencies" Style="{StaticResource PageTitle}"/>
+                            <TextBlock Text="Driver detection, official release verification, and guided installation" Style="{StaticResource MutedText}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Content="Refresh" Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding RefreshDependenciesCommand}" Margin="0,0,8,0"/>
+                            <Button Content="Install Missing Dependencies" Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding InstallMissingDependenciesCommand}" Padding="14,7" FontSize="12"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Background="#0E1A2B" BorderBrush="{StaticResource BorderBrushDefault}" BorderThickness="1"
+                            CornerRadius="5" Padding="12,8" Margin="0,0,0,12">
+                        <TextBlock Text="{Binding DependencyStatusBanner}" FontSize="12" Foreground="{StaticResource AccentBrush}"/>
+                    </Border>
+
+                    <ItemsControl ItemsSource="{Binding Dependencies}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                                                <Border CornerRadius="4" Padding="7,2" Background="#10B981"
+                                                        Visibility="{Binding IsInstalled, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="Installed" FontSize="10" FontWeight="Bold" Foreground="#062118"/>
+                                                </Border>
+                                                <Border CornerRadius="4" Padding="7,2" Background="#F59E0B" Margin="6,0,0,0"
+                                                        Visibility="{Binding IsRetired, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="Retired / Archived" FontSize="10" FontWeight="Bold" Foreground="#241602"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock HorizontalAlignment="Right" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}">
+                                                <Run Text="Detected: "/><Run Text="{Binding DetectedVersion, Mode=OneWay}" FontWeight="SemiBold"/>
+                                                <Run Text="   |   Verified: "/><Run Text="{Binding LatestVerifiedVersion, Mode=OneWay}"/>
+                                            </TextBlock>
+                                        </Grid>
+                                        <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,0"/>
+                                        <TextBlock Text="{Binding RetirementNote}" FontSize="11" Foreground="{StaticResource WarningBrush}"
+                                                   TextWrapping="Wrap" Margin="0,4,0,0"
+                                                   Visibility="{Binding IsRetired, Converter={StaticResource BoolToVis}}"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- PAGE 6: SETTINGS -->
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding ActivePage, Converter={StaticResource EqToVis}, ConverterParameter=Settings}">
+                <StackPanel>
+                    <TextBlock Text="Settings" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="Polling preferences, persistence, and emergency recovery tools" Style="{StaticResource MutedText}" Margin="0,2,0,14"/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="PERFORMANCE" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Controller Polling Rate:" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <ComboBox ItemsSource="{Binding PollingRates}" SelectedItem="{Binding PollingRateHz}" Width="90"/>
+                                <TextBlock Text="Hz (250–500 Hz recommended)" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="CONFIGURATION &amp; MIGRATION" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
+                            <TextBlock Text="{Binding LegacySettingsNote}" FontSize="12" Margin="0,0,0,4"/>
+                            <TextBlock Text="{Binding SettingsFilePath}" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="RECOVERY" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
+                            <TextBlock Text="Physical controller hiding is automatic when you start the bridge and restored when you stop it. Save a standalone recovery script to your Desktop as a permanent safety net."
+                                       Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Save Desktop Recovery Script" Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding SaveDesktopRecoveryScriptCommand}" Margin="0,0,10,0"/>
+                                <Button Content="Run Emergency Recovery (--cloak-off)" Style="{StaticResource DangerButton}"
+                                        Command="{Binding EmergencyRecoverCommand}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- PAGE 7: ABOUT -->
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding ActivePage, Converter={StaticResource EqToVis}, ConverterParameter=About}">
+                <StackPanel>
+                    <TextBlock Text="About Nepi DriftBridge" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="Controller Deadzone Correction &amp; Virtual Gamepad Bridge" Style="{StaticResource MutedText}" Margin="0,2,0,14"/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Nepi DriftBridge v1.0.0" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                            <TextBlock Text="Nepi DriftBridge filters unwanted analog stick movement from physical game controllers and forwards the corrected controller state to a separate virtual Xbox 360 controller."
+                                       FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            <TextBlock Text="Software deadzone correction eliminates unwanted drift input in games and scrcpy, but does not physically repair a worn analog stick mechanism."
+                                       Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="ARCHITECTURE &amp; DRIVER NOTICE" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
+                            <TextBlock Text="• XInput capture + zero-mapping full-controller passthrough" FontSize="12" Margin="0,0,0,4"/>
+                            <TextBlock Text="• Mathematically accurate radial deadzone engine" FontSize="12" Margin="0,0,0,4"/>
+                            <TextBlock Text="• Pluggable IVirtualControllerBackend (currently ViGEmBus 1.22.0)" FontSize="12" Margin="0,0,0,4"/>
+                            <TextBlock Text="• Automatic serialized HidHide cloaking with rollback and watchdog safety" FontSize="12" Margin="0,0,0,8"/>
+                            <TextBlock Text="Note: Upstream ViGEmBus was archived and retired in November 2023. Nepi DriftBridge keeps its virtual backend modular so a maintained driver can replace it in the future."
+                                       FontSize="11" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Footer Status Bar -->
+            <Border Grid.Row="1" Background="{StaticResource SidebarBgBrush}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+                    CornerRadius="5" Padding="12,6" Margin="0,12,0,0">
+                <Grid>
+                    <TextBlock Text="{Binding StageMessage}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="Nepi DriftBridge  •  Self-Contained Windows x64" FontSize="10"
+                               Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Right"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
