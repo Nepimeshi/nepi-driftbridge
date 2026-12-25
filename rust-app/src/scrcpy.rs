@@ -93,7 +93,6 @@ impl ScrcpyManager {
             return Some(found);
         }
 
-        // Fallback: check PATH (`where scrcpy.exe`)
         let output = Command::new("where.exe")
             .arg("scrcpy.exe")
             .stdin(Stdio::null())
@@ -153,51 +152,21 @@ impl ScrcpyManager {
     }
 
     pub fn detect_phones(&self, install: &ScrcpyInstall) -> Result<Vec<AndroidPhone>, String> {
-        let mut child = Command::new(&install.adb_exe)
-            .args(["devices", "-l"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map_err(|e| format!("Could not run adb.exe: {e}"))?;
+        let output = run_with_timeout(&install.adb_exe, &["devices", "-l"], Duration::from_secs(6))?;
+        Ok(parse_adb_devices(&output))
+    }
 
-        let start = Instant::now();
-        let exit = loop {
-            match child.try_wait() {
-                Ok(Some(s)) => break s,
-                Ok(None) if start.elapsed() >= Duration::from_secs(6) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err("Timed out checking for connected phones. Try unplugging and replugging USB.".into());
-                }
-                Ok(None) => thread::sleep(Duration::from_millis(25)),
-                Err(e) => {
-                    let _ = child.kill();
-                    return Err(format!("Failed waiting for adb.exe: {e}"));
-                }
+    pub fn list_encoders(&self, install: &ScrcpyInstall, phone_serial: Option<&str>) -> Result<(Vec<String>, Vec<String>), String> {
+        let mut args: Vec<String> = vec!["--list-encoders".into()];
+        if let Some(serial) = phone_serial {
+            if !serial.trim().is_empty() {
+                args.push("-s".into());
+                args.push(serial.trim().into());
             }
-        };
-
-        let mut stdout = String::new();
-        let mut stderr = String::new();
-        if let Some(mut s) = child.stdout.take() {
-            let _ = s.read_to_string(&mut stdout);
         }
-        if let Some(mut s) = child.stderr.take() {
-            let _ = s.read_to_string(&mut stderr);
-        }
-
-        if !exit.success() {
-            let msg = stderr.trim();
-            return Err(if msg.is_empty() {
-                format!("adb devices failed with code {:?}", exit.code())
-            } else {
-                format!("adb error: {msg}")
-            });
-        }
-
-        Ok(parse_adb_devices(&stdout))
+        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let output = run_with_timeout(&install.scrcpy_exe, &arg_refs, Duration::from_secs(8))?;
+        Ok(parse_encoders(&output))
     }
 
     pub fn is_scrcpy_running(&mut self) -> bool {
@@ -243,9 +212,56 @@ impl ScrcpyManager {
 
 impl Drop for ScrcpyManager {
     fn drop(&mut self) {
-        // Leave scrcpy running if user wants, or clean up handle cleanly.
         self.running_child = None;
     }
+}
+
+fn run_with_timeout(exe: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
+    let mut child = Command::new(exe)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| format!("Could not run {}: {e}", exe.display()))?;
+
+    let start = Instant::now();
+    let exit = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) if start.elapsed() >= timeout => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("Timed out running {}.", exe.file_name().unwrap_or_default().to_string_lossy()));
+            }
+            Ok(None) => thread::sleep(Duration::from_millis(25)),
+            Err(e) => {
+                let _ = child.kill();
+                return Err(format!("Failed waiting for command: {e}"));
+            }
+        }
+    };
+
+    let mut stdout = String::new();
+    let mut stderr = String::new();
+    if let Some(mut s) = child.stdout.take() {
+        let _ = s.read_to_string(&mut stdout);
+    }
+    if let Some(mut s) = child.stderr.take() {
+        let _ = s.read_to_string(&mut stderr);
+    }
+
+    if !exit.success() {
+        let msg = stderr.trim();
+        return Err(if msg.is_empty() {
+            format!("Command failed with code {:?}", exit.code())
+        } else {
+            msg.to_string()
+        });
+    }
+
+    Ok(format!("{stdout}\n{stderr}"))
 }
 
 pub fn is_official_scrcpy_url(url: &str) -> bool {
@@ -261,19 +277,115 @@ pub fn build_scrcpy_args(phone_serial: Option<&str>, settings: &ScrcpySettings) 
         "Nepi DriftBridge - Phone".into(),
     ];
 
+    // Video options
+    if !settings.video_enabled {
+        args.push("--no-video".into());
+    } else {
+        args.push(format!("--video-bit-rate={}M", settings.video_bitrate_mbps.clamp(1, 100)));
+        args.push(format!("--video-codec={}", settings.video_codec.as_arg()));
+        if !settings.video_encoder.trim().is_empty() {
+            args.push(format!("--video-encoder={}", settings.video_encoder.trim()));
+        }
+        if settings.max_size > 0 {
+            args.push(format!("--max-size={}", settings.max_size));
+        }
+        if settings.max_fps > 0 {
+            args.push(format!("--max-fps={}", settings.max_fps));
+        }
+        if settings.video_buffer_ms > 0 {
+            args.push(format!("--video-buffer={}", settings.video_buffer_ms));
+        }
+        if let Some(rd) = settings.render_driver.as_arg() {
+            args.push(format!("--render-driver={rd}"));
+        }
+    }
+
+    // Audio / voice options
+    if !settings.audio_enabled {
+        args.push("--no-audio".into());
+    } else {
+        args.push(format!("--audio-bit-rate={}K", settings.audio_bitrate_kbps.clamp(32, 512)));
+        args.push(format!("--audio-codec={}", settings.audio_codec.as_arg()));
+        args.push(format!("--audio-source={}", settings.audio_source.as_arg()));
+        if !settings.audio_encoder.trim().is_empty() {
+            args.push(format!("--audio-encoder={}", settings.audio_encoder.trim()));
+        }
+        if settings.audio_buffer_ms > 0 {
+            args.push(format!("--audio-buffer={}", settings.audio_buffer_ms));
+        }
+        if settings.audio_dup {
+            args.push("--audio-dup".into());
+        }
+    }
+
+    // Display, window & behavior
     if settings.keep_awake {
         args.push("--stay-awake".into());
     }
     if settings.turn_screen_off {
         args.push("--turn-screen-off".into());
     }
+    if settings.power_off_on_close {
+        args.push("--power-off-on-close".into());
+    }
+    if settings.fullscreen {
+        args.push("--fullscreen".into());
+    }
+    if settings.always_on_top {
+        args.push("--always-on-top".into());
+    }
+    if settings.borderless {
+        args.push("--window-borderless".into());
+    }
+    if settings.show_touches {
+        args.push("--show-touches".into());
+    }
+    if settings.no_clipboard_autosync {
+        args.push("--no-clipboard-autosync".into());
+    }
+    if settings.kill_adb_on_close {
+        args.push("--kill-adb-on-close".into());
+    }
+    if let Some(orient) = settings.orientation.as_arg() {
+        args.push(format!("--display-orientation={orient}"));
+    }
+
     if let Some(serial) = phone_serial {
         if !serial.trim().is_empty() {
             args.push("-s".into());
             args.push(serial.trim().into());
         }
     }
+
+    for extra in settings.extra_args.split_whitespace() {
+        if !extra.is_empty() {
+            args.push(extra.to_string());
+        }
+    }
+
     args
+}
+
+pub fn parse_encoders(output: &str) -> (Vec<String>, Vec<String>) {
+    let mut video = Vec::new();
+    let mut audio = Vec::new();
+    for raw in output.lines() {
+        let line = raw.trim();
+        if let Some(pos) = line.find("--video-encoder=") {
+            let rest = &line[pos + "--video-encoder=".len()..];
+            let name = rest.split_whitespace().next().unwrap_or("").trim();
+            if !name.is_empty() && !video.iter().any(|v| v == name) {
+                video.push(name.to_string());
+            }
+        } else if let Some(pos) = line.find("--audio-encoder=") {
+            let rest = &line[pos + "--audio-encoder=".len()..];
+            let name = rest.split_whitespace().next().unwrap_or("").trim();
+            if !name.is_empty() && !audio.iter().any(|a| a == name) {
+                audio.push(name.to_string());
+            }
+        }
+    }
+    (video, audio)
 }
 
 pub fn parse_adb_devices(output: &str) -> Vec<AndroidPhone> {
@@ -348,7 +460,6 @@ fn download_and_extract(status: &Arc<Mutex<DownloadStatus>>) -> Result<String, S
     std::fs::create_dir_all(&target_dir)
         .map_err(|e| format!("Failed creating scrcpy directory: {e}"))?;
 
-    // Resolve latest official win64 URL via GitHub API, falling back to verified v5.2 release URL.
     let resolved_url = resolve_latest_win64_url().unwrap_or_else(|| FALLBACK_SCRCPY_URL.to_string());
     if !is_official_scrcpy_url(&resolved_url) {
         return Err("Refused to download scrcpy from a non-official URL.".into());
@@ -419,7 +530,7 @@ fn resolve_latest_win64_url() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{GamepadMode, InputMode};
+    use crate::settings::{AudioCodec, AudioSource, DisplayOrientation, GamepadMode, InputMode, RenderDriver, VideoCodec};
 
     #[test]
     fn parses_adb_device_states_accurately() {
@@ -447,28 +558,95 @@ OFF001\toffline transport_id:3
         assert!(args.contains(&"--gamepad=uhid".to_string()));
         assert!(args.contains(&"--keyboard=sdk".to_string()));
         assert!(args.contains(&"--mouse=sdk".to_string()));
+        assert!(args.contains(&"--video-bit-rate=8M".to_string()));
+        assert!(args.contains(&"--video-codec=h264".to_string()));
+        assert!(args.contains(&"--audio-bit-rate=128K".to_string()));
+        assert!(args.contains(&"--audio-codec=opus".to_string()));
+        assert!(args.contains(&"--audio-source=output".to_string()));
         assert!(args.contains(&"--stay-awake".to_string()));
         assert!(args.contains(&"-s".to_string()));
         assert!(args.contains(&"RFCW1234567".to_string()));
-        assert!(!args.contains(&"--turn-screen-off".to_string()));
     }
 
     #[test]
-    fn builds_custom_scrcpy_args() {
+    fn builds_high_bitrate_video_voice_and_window_flags() {
         let s = ScrcpySettings {
-            gamepad_mode: GamepadMode::Disabled,
+            gamepad_mode: GamepadMode::Aoa,
             keyboard_mode: InputMode::Uhid,
             mouse_mode: InputMode::Disabled,
-            turn_screen_off: true,
+            video_enabled: true,
+            video_bitrate_mbps: 30,
+            video_codec: VideoCodec::H265,
+            video_encoder: "OMX.qcom.video.encoder.hevc".into(),
+            max_size: 1920,
+            max_fps: 120,
+            video_buffer_ms: 16,
+            render_driver: RenderDriver::Direct3D,
+            audio_enabled: true,
+            audio_bitrate_kbps: 256,
+            audio_codec: AudioCodec::Aac,
+            audio_source: AudioSource::Mic,
+            audio_encoder: String::new(),
+            audio_buffer_ms: 50,
+            audio_dup: true,
             keep_awake: false,
+            turn_screen_off: true,
+            power_off_on_close: true,
+            fullscreen: true,
+            always_on_top: true,
+            borderless: true,
+            show_touches: true,
+            no_clipboard_autosync: true,
+            kill_adb_on_close: true,
+            orientation: DisplayOrientation::Deg90,
+            extra_args: "--crop=1080:1920:0:0 --print-fps".into(),
         };
         let args = build_scrcpy_args(None, &s);
-        assert!(args.contains(&"--gamepad=disabled".to_string()));
-        assert!(args.contains(&"--keyboard=uhid".to_string()));
-        assert!(args.contains(&"--mouse=disabled".to_string()));
-        assert!(args.contains(&"--turn-screen-off".to_string()));
-        assert!(!args.contains(&"--stay-awake".to_string()));
-        assert!(!args.contains(&"-s".to_string()));
+        for expected in [
+            "--gamepad=aoa",
+            "--keyboard=uhid",
+            "--mouse=disabled",
+            "--video-bit-rate=30M",
+            "--video-codec=h265",
+            "--video-encoder=OMX.qcom.video.encoder.hevc",
+            "--max-size=1920",
+            "--max-fps=120",
+            "--video-buffer=16",
+            "--render-driver=direct3d",
+            "--audio-bit-rate=256K",
+            "--audio-codec=aac",
+            "--audio-source=mic",
+            "--audio-buffer=50",
+            "--audio-dup",
+            "--turn-screen-off",
+            "--power-off-on-close",
+            "--fullscreen",
+            "--always-on-top",
+            "--window-borderless",
+            "--show-touches",
+            "--no-clipboard-autosync",
+            "--kill-adb-on-close",
+            "--display-orientation=90",
+            "--crop=1080:1920:0:0",
+            "--print-fps",
+        ] {
+            assert!(args.contains(&expected.to_string()), "missing {expected} in {args:?}");
+        }
+    }
+
+    #[test]
+    fn parses_device_encoders_output() {
+        let sample = "
+List of video encoders:
+    --video-codec=h264 --video-encoder=OMX.qcom.video.encoder.avc (hw)
+    --video-encoder=c2.android.avc.encoder (sw)
+List of audio encoders:
+    --audio-codec=opus --audio-encoder=c2.android.opus.encoder (sw)
+    --audio-encoder=OMX.google.aac.encoder (sw)
+";
+        let (v, a) = parse_encoders(sample);
+        assert!(v.contains(&"c2.android.avc.encoder".to_string()));
+        assert!(a.contains(&"OMX.google.aac.encoder".to_string()));
     }
 
     #[test]

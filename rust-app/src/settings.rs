@@ -7,6 +7,7 @@ use crate::deadzone::DeadzoneSettings;
 pub enum GamepadMode {
     #[default]
     Uhid,
+    Aoa,
     Disabled,
 }
 
@@ -14,6 +15,7 @@ impl GamepadMode {
     pub fn as_arg(self) -> &'static str {
         match self {
             Self::Uhid => "uhid",
+            Self::Aoa => "aoa",
             Self::Disabled => "disabled",
         }
     }
@@ -24,6 +26,7 @@ pub enum InputMode {
     #[default]
     Sdk,
     Uhid,
+    Aoa,
     Disabled,
 }
 
@@ -32,7 +35,116 @@ impl InputMode {
         match self {
             Self::Sdk => "sdk",
             Self::Uhid => "uhid",
+            Self::Aoa => "aoa",
             Self::Disabled => "disabled",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum VideoCodec {
+    #[default]
+    H264,
+    H265,
+    Av1,
+    Vp8,
+    Vp9,
+}
+
+impl VideoCodec {
+    pub fn as_arg(self) -> &'static str {
+        match self {
+            Self::H264 => "h264",
+            Self::H265 => "h265",
+            Self::Av1 => "av1",
+            Self::Vp8 => "vp8",
+            Self::Vp9 => "vp9",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum RenderDriver {
+    #[default]
+    Auto,
+    Direct3D,
+    OpenGL,
+    OpenGLES2,
+    Software,
+}
+
+impl RenderDriver {
+    pub fn as_arg(self) -> Option<&'static str> {
+        match self {
+            Self::Auto => None,
+            Self::Direct3D => Some("direct3d"),
+            Self::OpenGL => Some("opengl"),
+            Self::OpenGLES2 => Some("opengles2"),
+            Self::Software => Some("software"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum AudioCodec {
+    #[default]
+    Opus,
+    Aac,
+    Flac,
+    Raw,
+}
+
+impl AudioCodec {
+    pub fn as_arg(self) -> &'static str {
+        match self {
+            Self::Opus => "opus",
+            Self::Aac => "aac",
+            Self::Flac => "flac",
+            Self::Raw => "raw",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum AudioSource {
+    #[default]
+    Output,
+    Playback,
+    Mic,
+    MicVoiceComm,
+    MicUnprocessed,
+}
+
+impl AudioSource {
+    pub fn as_arg(self) -> &'static str {
+        match self {
+            Self::Output => "output",
+            Self::Playback => "playback",
+            Self::Mic => "mic",
+            Self::MicVoiceComm => "mic-voice-communication",
+            Self::MicUnprocessed => "mic-unprocessed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum DisplayOrientation {
+    #[default]
+    Auto,
+    Deg0,
+    Deg90,
+    Deg180,
+    Deg270,
+}
+
+impl DisplayOrientation {
+    pub fn as_arg(self) -> Option<&'static str> {
+        match self {
+            Self::Auto => None,
+            Self::Deg0 => Some("0"),
+            Self::Deg90 => Some("90"),
+            Self::Deg180 => Some("180"),
+            Self::Deg270 => Some("270"),
         }
     }
 }
@@ -40,11 +152,42 @@ impl InputMode {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct ScrcpySettings {
+    // Controls
     pub gamepad_mode: GamepadMode,
     pub keyboard_mode: InputMode,
     pub mouse_mode: InputMode,
-    pub turn_screen_off: bool,
+
+    // Video
+    pub video_enabled: bool,
+    pub video_bitrate_mbps: u32,
+    pub video_codec: VideoCodec,
+    pub video_encoder: String,
+    pub max_size: u32,
+    pub max_fps: u32,
+    pub video_buffer_ms: u32,
+    pub render_driver: RenderDriver,
+
+    // Audio / Voice
+    pub audio_enabled: bool,
+    pub audio_bitrate_kbps: u32,
+    pub audio_codec: AudioCodec,
+    pub audio_source: AudioSource,
+    pub audio_encoder: String,
+    pub audio_buffer_ms: u32,
+    pub audio_dup: bool,
+
+    // Display, window & behavior
     pub keep_awake: bool,
+    pub turn_screen_off: bool,
+    pub power_off_on_close: bool,
+    pub fullscreen: bool,
+    pub always_on_top: bool,
+    pub borderless: bool,
+    pub show_touches: bool,
+    pub no_clipboard_autosync: bool,
+    pub kill_adb_on_close: bool,
+    pub orientation: DisplayOrientation,
+    pub extra_args: String,
 }
 
 impl Default for ScrcpySettings {
@@ -53,8 +196,35 @@ impl Default for ScrcpySettings {
             gamepad_mode: GamepadMode::Uhid,
             keyboard_mode: InputMode::Sdk,
             mouse_mode: InputMode::Sdk,
-            turn_screen_off: false,
+
+            video_enabled: true,
+            video_bitrate_mbps: 8,
+            video_codec: VideoCodec::H264,
+            video_encoder: String::new(),
+            max_size: 0,
+            max_fps: 0,
+            video_buffer_ms: 0,
+            render_driver: RenderDriver::Auto,
+
+            audio_enabled: true,
+            audio_bitrate_kbps: 128,
+            audio_codec: AudioCodec::Opus,
+            audio_source: AudioSource::Output,
+            audio_encoder: String::new(),
+            audio_buffer_ms: 0,
+            audio_dup: false,
+
             keep_awake: true,
+            turn_screen_off: false,
+            power_off_on_close: false,
+            fullscreen: false,
+            always_on_top: false,
+            borderless: false,
+            show_touches: false,
+            no_clipboard_autosync: false,
+            kill_adb_on_close: false,
+            orientation: DisplayOrientation::Auto,
+            extra_args: String::new(),
         }
     }
 }
@@ -121,6 +291,8 @@ impl SettingsStore {
         let mut settings = read_json(&self.path).unwrap_or_default();
         settings.polling_rate_hz = settings.polling_rate_hz.clamp(125, 500);
         settings.selected_x_input_slot = settings.selected_x_input_slot.min(3);
+        settings.scrcpy.video_bitrate_mbps = settings.scrcpy.video_bitrate_mbps.clamp(1, 100);
+        settings.scrcpy.audio_bitrate_kbps = settings.scrcpy.audio_bitrate_kbps.clamp(32, 512);
         settings
     }
 
@@ -171,6 +343,8 @@ mod tests {
         assert_eq!(loaded.scrcpy.gamepad_mode, GamepadMode::Uhid);
         assert_eq!(loaded.scrcpy.keyboard_mode, InputMode::Sdk);
         assert_eq!(loaded.scrcpy.mouse_mode, InputMode::Sdk);
+        assert_eq!(loaded.scrcpy.video_bitrate_mbps, 8);
+        assert_eq!(loaded.scrcpy.audio_bitrate_kbps, 128);
 
         let _ = fs::remove_dir_all(&base);
     }

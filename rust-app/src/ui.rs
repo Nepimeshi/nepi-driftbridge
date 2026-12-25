@@ -6,7 +6,10 @@ use crate::dependencies::{detect_all, DependencyItem};
 use crate::devices::{enumerate_devices, ControllerDevice};
 use crate::hidhide::HidHideStatus;
 use crate::scrcpy::{AndroidPhone, DownloadStatus, PhoneState, ScrcpyInstall, ScrcpyManager};
-use crate::settings::{AppSettings, GamepadMode, InputMode, SettingsStore};
+use crate::settings::{
+    AppSettings, AudioCodec, AudioSource, DisplayOrientation, GamepadMode, InputMode, RenderDriver,
+    ScrcpySettings, SettingsStore, VideoCodec,
+};
 use crate::xinput::{PhysicalControllerInput, XInputReader};
 
 // Refined Dark Navy + Electric Cyan palette
@@ -70,6 +73,8 @@ pub struct DriftBridgeApp {
     selected_phone_idx: usize,
     phone_check_msg: Option<(String, Color32)>,
     show_phone_tutorial: bool,
+    video_encoders: Vec<String>,
+    audio_encoders: Vec<String>,
     last_download_state: DownloadStatus,
     toast: Option<(String, Color32, Instant)>,
     last_preview_poll: Instant,
@@ -142,6 +147,8 @@ impl DriftBridgeApp {
             selected_phone_idx: 0,
             phone_check_msg,
             show_phone_tutorial: open_tutorial,
+            video_encoders: Vec::new(),
+            audio_encoders: Vec::new(),
             last_download_state: DownloadStatus::Idle,
             toast: None,
             last_preview_poll: Instant::now() - Duration::from_secs(1),
@@ -930,52 +937,338 @@ impl DriftBridgeApp {
 
         ui.add_space(12.0);
 
-        // Input Mode Options Card (defaults: Gamepad=UHID, Keyboard=SDK, Mouse=SDK)
+        // Controls Sent to Phone Card
         card_compact(ui, |ui| {
-            ui.label(RichText::new("PHONE INPUT OPTIONS").size(10.5).strong().color(ACCENT));
-            ui.add_space(2.0);
-            ui.label(
-                RichText::new("Defaults are already set for mobile games: Gamepad on UHID, Keyboard & Mouse on SDK.")
-                    .size(11.5)
-                    .color(TEXT_SECONDARY),
-            );
-            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("CONTROLS SENT TO PHONE").size(10.5).strong().color(ACCENT));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.small_button("Reset Phone Options").clicked() {
+                        self.settings.scrcpy = ScrcpySettings::default();
+                        self.save_settings();
+                    }
+                });
+            });
+            ui.add_space(6.0);
 
             let mut changed = false;
 
             ui.horizontal(|ui| {
-                ui.allocate_ui_with_layout(Vec2::new(110.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                    ui.label(RichText::new("Gamepad").size(12.5).strong());
+                ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new("Gamepad").size(12.0).strong());
                 });
-                changed |= mode_chip(ui, &mut self.settings.scrcpy.gamepad_mode, GamepadMode::Uhid, "UHID (Recommended)");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.gamepad_mode, GamepadMode::Uhid, "UHID (Best)");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.gamepad_mode, GamepadMode::Aoa, "AOA");
                 changed |= mode_chip(ui, &mut self.settings.scrcpy.gamepad_mode, GamepadMode::Disabled, "Off");
             });
-            ui.add_space(4.0);
+            ui.add_space(3.0);
 
             ui.horizontal(|ui| {
-                ui.allocate_ui_with_layout(Vec2::new(110.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                    ui.label(RichText::new("Keyboard").size(12.5).strong());
+                ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new("Keyboard").size(12.0).strong());
                 });
-                changed |= mode_chip(ui, &mut self.settings.scrcpy.keyboard_mode, InputMode::Sdk, "SDK (Recommended)");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.keyboard_mode, InputMode::Sdk, "SDK (Best)");
                 changed |= mode_chip(ui, &mut self.settings.scrcpy.keyboard_mode, InputMode::Uhid, "UHID");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.keyboard_mode, InputMode::Aoa, "AOA");
                 changed |= mode_chip(ui, &mut self.settings.scrcpy.keyboard_mode, InputMode::Disabled, "Off");
             });
-            ui.add_space(4.0);
+            ui.add_space(3.0);
 
             ui.horizontal(|ui| {
-                ui.allocate_ui_with_layout(Vec2::new(110.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
-                    ui.label(RichText::new("Mouse").size(12.5).strong());
+                ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new("Mouse").size(12.0).strong());
                 });
-                changed |= mode_chip(ui, &mut self.settings.scrcpy.mouse_mode, InputMode::Sdk, "SDK (Recommended)");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.mouse_mode, InputMode::Sdk, "SDK (Best)");
                 changed |= mode_chip(ui, &mut self.settings.scrcpy.mouse_mode, InputMode::Uhid, "UHID");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.mouse_mode, InputMode::Aoa, "AOA");
                 changed |= mode_chip(ui, &mut self.settings.scrcpy.mouse_mode, InputMode::Disabled, "Off");
             });
 
-            ui.add_space(8.0);
+            if changed {
+                self.save_settings();
+            }
+        });
+
+        ui.add_space(10.0);
+
+        // Video Quality & Encoders Card
+        card_compact(ui, |ui| {
+            let mut changed = false;
             ui.horizontal(|ui| {
-                changed |= ui.checkbox(&mut self.settings.scrcpy.keep_awake, "Keep phone awake").changed();
-                ui.add_space(16.0);
-                changed |= ui.checkbox(&mut self.settings.scrcpy.turn_screen_off, "Turn off phone screen while playing").changed();
+                ui.label(RichText::new("VIDEO QUALITY & ENCODER").size(10.5).strong().color(ACCENT));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    changed |= ui.checkbox(&mut self.settings.scrcpy.video_enabled, "Enable Video").changed();
+                });
+            });
+
+            if self.settings.scrcpy.video_enabled {
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new("Bitrate").size(12.0).strong());
+                    });
+                    for mbps in [4u32, 8, 12, 20, 30, 50] {
+                        changed |= mode_chip(ui, &mut self.settings.scrcpy.video_bitrate_mbps, mbps, &format!("{mbps}M"));
+                    }
+                });
+                ui.spacing_mut().slider_width = (ui.available_width() - 110.0).max(160.0);
+                changed |= ui
+                    .add(
+                        egui::Slider::new(&mut self.settings.scrcpy.video_bitrate_mbps, 1..=100)
+                            .suffix(" Mbps")
+                            .trailing_fill(true),
+                    )
+                    .changed();
+
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new("Codec").size(12.0).strong());
+                    });
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.video_codec, VideoCodec::H264, "H.264");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.video_codec, VideoCodec::H265, "H.265");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.video_codec, VideoCodec::Av1, "AV1");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.video_codec, VideoCodec::Vp8, "VP8");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.video_codec, VideoCodec::Vp9, "VP9");
+                });
+
+                ui.add_space(3.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new("Resolution").size(12.0).strong());
+                    });
+                    for (val, lbl) in [(0u32, "Native"), (1280, "720p/1280"), (1920, "1080p/1920"), (2560, "1440p/2560")] {
+                        changed |= mode_chip(ui, &mut self.settings.scrcpy.max_size, val, lbl);
+                    }
+                });
+
+                ui.add_space(3.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new("Max FPS").size(12.0).strong());
+                    });
+                    for (val, lbl) in [(0u32, "Auto"), (30, "30"), (60, "60"), (90, "90"), (120, "120")] {
+                        changed |= mode_chip(ui, &mut self.settings.scrcpy.max_fps, val, lbl);
+                    }
+                });
+
+                ui.add_space(3.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new("Renderer").size(12.0).strong());
+                    });
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.render_driver, RenderDriver::Auto, "Auto");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.render_driver, RenderDriver::Direct3D, "Direct3D");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.render_driver, RenderDriver::OpenGL, "OpenGL");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.render_driver, RenderDriver::OpenGLES2, "GLES2");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.render_driver, RenderDriver::Software, "Software");
+                });
+
+                ui.add_space(5.0);
+                ui.horizontal(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new("Encoder").size(12.0).strong());
+                    });
+                    if self.video_encoders.is_empty() {
+                        changed |= ui
+                            .add(
+                                egui::TextEdit::singleline(&mut self.settings.scrcpy.video_encoder)
+                                    .hint_text("Auto (or click Detect Encoders)")
+                                    .desired_width(240.0),
+                            )
+                            .changed();
+                    } else {
+                        let cur = if self.settings.scrcpy.video_encoder.is_empty() {
+                            "Auto".to_string()
+                        } else {
+                            self.settings.scrcpy.video_encoder.clone()
+                        };
+                        egui::ComboBox::from_id_salt("video_enc_combo")
+                            .selected_text(cur)
+                            .width(240.0)
+                            .show_ui(ui, |ui| {
+                                if ui.selectable_label(self.settings.scrcpy.video_encoder.is_empty(), "Auto").clicked() {
+                                    self.settings.scrcpy.video_encoder.clear();
+                                    changed = true;
+                                }
+                                for enc in &self.video_encoders {
+                                    if ui.selectable_label(self.settings.scrcpy.video_encoder == *enc, enc).clicked() {
+                                        self.settings.scrcpy.video_encoder = enc.clone();
+                                        changed = true;
+                                    }
+                                }
+                            });
+                    }
+                    if ui.button("Detect Encoders").clicked() {
+                        if let Some(inst) = self.scrcpy_install.clone() {
+                            let serial = self.phones.get(self.selected_phone_idx).map(|p| p.serial.clone());
+                            match self.scrcpy_mgr.list_encoders(&inst, serial.as_deref()) {
+                                Ok((v, a)) => {
+                                    let vc = v.len();
+                                    let ac = a.len();
+                                    self.video_encoders = v;
+                                    self.audio_encoders = a;
+                                    self.set_toast(format!("Found {vc} video and {ac} audio encoder(s) on phone."), SUCCESS);
+                                }
+                                Err(e) => self.set_toast(format!("Could not list encoders: {e}"), WARNING),
+                            }
+                        }
+                    }
+                });
+
+                ui.add_space(3.0);
+                ui.horizontal(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new("Buffer (ms)").size(12.0).strong());
+                    });
+                    changed |= ui
+                        .add(egui::Slider::new(&mut self.settings.scrcpy.video_buffer_ms, 0..=200).suffix(" ms").trailing_fill(true))
+                        .changed();
+                });
+            }
+
+            if changed {
+                self.save_settings();
+            }
+        });
+
+        ui.add_space(10.0);
+
+        // Audio & Voice Quality Card
+        card_compact(ui, |ui| {
+            let mut changed = false;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("AUDIO & VOICE QUALITY").size(10.5).strong().color(ACCENT));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    changed |= ui.checkbox(&mut self.settings.scrcpy.audio_enabled, "Enable Audio").changed();
+                });
+            });
+
+            if self.settings.scrcpy.audio_enabled {
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new("Quality").size(12.0).strong());
+                    });
+                    for kbps in [64u32, 128, 192, 256, 320] {
+                        changed |= mode_chip(ui, &mut self.settings.scrcpy.audio_bitrate_kbps, kbps, &format!("{kbps}K"));
+                    }
+                });
+
+                ui.add_space(3.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new("Codec").size(12.0).strong());
+                    });
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.audio_codec, AudioCodec::Opus, "Opus (Best)");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.audio_codec, AudioCodec::Aac, "AAC");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.audio_codec, AudioCodec::Flac, "FLAC");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.audio_codec, AudioCodec::Raw, "RAW");
+                });
+
+                ui.add_space(3.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new("Source").size(12.0).strong());
+                    });
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.audio_source, AudioSource::Output, "Game Audio");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.audio_source, AudioSource::Playback, "Playback");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.audio_source, AudioSource::Mic, "Mic");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.audio_source, AudioSource::MicVoiceComm, "Voice Mic");
+                    changed |= mode_chip(ui, &mut self.settings.scrcpy.audio_source, AudioSource::MicUnprocessed, "Raw Mic");
+                });
+
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new("Buffer (ms)").size(12.0).strong());
+                    });
+                    changed |= ui
+                        .add(egui::Slider::new(&mut self.settings.scrcpy.audio_buffer_ms, 0..=200).suffix(" ms").trailing_fill(true))
+                        .changed();
+                    ui.add_space(12.0);
+                    changed |= ui.checkbox(&mut self.settings.scrcpy.audio_dup, "Keep audio on phone too").changed();
+                });
+
+                if !self.audio_encoders.is_empty() {
+                    ui.add_space(3.0);
+                    ui.horizontal(|ui| {
+                        ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                            ui.label(RichText::new("Encoder").size(12.0).strong());
+                        });
+                        let cur = if self.settings.scrcpy.audio_encoder.is_empty() {
+                            "Auto".to_string()
+                        } else {
+                            self.settings.scrcpy.audio_encoder.clone()
+                        };
+                        egui::ComboBox::from_id_salt("audio_enc_combo")
+                            .selected_text(cur)
+                            .width(240.0)
+                            .show_ui(ui, |ui| {
+                                if ui.selectable_label(self.settings.scrcpy.audio_encoder.is_empty(), "Auto").clicked() {
+                                    self.settings.scrcpy.audio_encoder.clear();
+                                    changed = true;
+                                }
+                                for enc in &self.audio_encoders {
+                                    if ui.selectable_label(self.settings.scrcpy.audio_encoder == *enc, enc).clicked() {
+                                        self.settings.scrcpy.audio_encoder = enc.clone();
+                                        changed = true;
+                                    }
+                                }
+                            });
+                    });
+                }
+            }
+
+            if changed {
+                self.save_settings();
+            }
+        });
+
+        ui.add_space(10.0);
+
+        // Display, Window & Extra Options Card
+        card_compact(ui, |ui| {
+            let mut changed = false;
+            ui.label(RichText::new("DISPLAY, WINDOW & EXTRA OPTIONS").size(10.5).strong().color(ACCENT));
+            ui.add_space(6.0);
+
+            ui.columns(2, |cols| {
+                changed |= cols[0].checkbox(&mut self.settings.scrcpy.keep_awake, "Keep phone awake").changed();
+                changed |= cols[0].checkbox(&mut self.settings.scrcpy.turn_screen_off, "Turn phone screen off while playing").changed();
+                changed |= cols[0].checkbox(&mut self.settings.scrcpy.power_off_on_close, "Turn screen off when closing").changed();
+                changed |= cols[0].checkbox(&mut self.settings.scrcpy.show_touches, "Show touch dots on screen").changed();
+
+                changed |= cols[1].checkbox(&mut self.settings.scrcpy.fullscreen, "Start in fullscreen").changed();
+                changed |= cols[1].checkbox(&mut self.settings.scrcpy.always_on_top, "Always on top").changed();
+                changed |= cols[1].checkbox(&mut self.settings.scrcpy.borderless, "Borderless window").changed();
+                changed |= cols[1].checkbox(&mut self.settings.scrcpy.no_clipboard_autosync, "Disable clipboard sync").changed();
+                changed |= cols[1].checkbox(&mut self.settings.scrcpy.kill_adb_on_close, "Stop adb on close").changed();
+            });
+
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new("Rotation").size(12.0).strong());
+                });
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.orientation, DisplayOrientation::Auto, "Auto");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.orientation, DisplayOrientation::Deg0, "0");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.orientation, DisplayOrientation::Deg90, "90");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.orientation, DisplayOrientation::Deg180, "180");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.orientation, DisplayOrientation::Deg270, "270");
+            });
+
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.allocate_ui_with_layout(Vec2::new(92.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new("Extra flags").size(12.0).strong());
+                });
+                changed |= ui
+                    .add(
+                        egui::TextEdit::singleline(&mut self.settings.scrcpy.extra_args)
+                            .hint_text("e.g. --print-fps --crop=1080:1920:0:0")
+                            .desired_width(ui.available_width() - 10.0),
+                    )
+                    .changed();
             });
 
             ui.add_space(8.0);
@@ -1458,7 +1751,7 @@ impl DriftBridgeApp {
         ui.add_space(12.0);
 
         card_compact(ui, |ui| {
-            ui.label(RichText::new("Nepi DriftBridge v1.1.0").size(16.0).strong().color(ACCENT));
+            ui.label(RichText::new("Nepi DriftBridge v1.2.0").size(16.0).strong().color(ACCENT));
             ui.add_space(6.0);
             ui.label(
                 RichText::new("If your Xbox controller stick drifts and makes your character walk on its own, Nepi DriftBridge filters out that unwanted movement and sends a clean virtual Xbox 360 controller to your games and scrcpy.")
