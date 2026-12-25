@@ -5,6 +5,7 @@ mod deadzone;
 mod dependencies;
 mod devices;
 mod hidhide;
+mod scrcpy;
 mod settings;
 mod ui;
 mod virtual_pad;
@@ -17,6 +18,7 @@ fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let mut initial_page = Page::Home;
     let mut demo_mode = false;
+    let mut open_tutorial = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -25,6 +27,7 @@ fn main() -> eframe::Result<()> {
                 i += 1;
             }
             "--demo" => demo_mode = true,
+            "--tutorial" => open_tutorial = true,
             _ => {}
         }
         i += 1;
@@ -47,7 +50,7 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Nepi DriftBridge",
         options,
-        Box::new(move |cc| Ok(Box::new(DriftBridgeApp::new(cc, initial_page, demo_mode)))),
+        Box::new(move |cc| Ok(Box::new(DriftBridgeApp::new(cc, initial_page, demo_mode, open_tutorial)))),
     )
 }
 

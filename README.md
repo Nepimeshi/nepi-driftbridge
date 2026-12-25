@@ -12,18 +12,24 @@ Nepi DriftBridge reads your real Xbox controller, filters out unwanted stick dri
 
 Grab the latest ready-to-run Windows x64 build from **[GitHub Releases](https://github.com/Nepimeshi/nepi-driftbridge/releases/latest)**:
 
-- **`NepiDriftBridge-v1.0.0-win64.zip`** *(recommended)* — contains `NepiDriftBridge.exe` (**3.16 MB**, pure Rust) + `Recover-PhysicalController.cmd` emergency recovery script.
+- **`NepiDriftBridge-v1.1.0-win64.zip`** *(recommended)* — contains `NepiDriftBridge.exe` (pure Rust) + `Recover-PhysicalController.cmd` emergency recovery script.
 - **`NepiDriftBridge.exe`** — standalone executable (no `.NET` or WebView2 runtime needed).
 - **`SHA256SUMS.txt`** — SHA-256 checksums for verification.
 
-Unzip, double-click `NepiDriftBridge.exe` (approve the UAC prompt), slide **Fix Stick Drift** until the dot stays centered, and click **START**.
+Unzip, double-click `NepiDriftBridge.exe` (approve the UAC prompt), slide **Fix Stick Drift** until the dot stays centered, click **START**, and click **Play on Phone** to open your Android phone via `scrcpy`.
 
 ---
 
 ## Screenshots
 
-### Home — One-Click Start & Simple Drift Slider
+### Home — One-Click Start, Play on Phone & Simple Drift Slider
 ![Nepi DriftBridge Home](docs/screenshots/home.png)
+
+### Play on Phone — Official `scrcpy` Download, UHID Gamepad & SDK Keyboard/Mouse
+![Nepi DriftBridge Play on Phone](docs/screenshots/phone.png)
+
+### Built-In Phone Setup Tutorial (3 Easy Steps)
+![Nepi DriftBridge Phone Setup Tutorial](docs/screenshots/phone-tutorial.png)
 
 ### Fine-Tune Sticks — Radial or Independent X/Y, Triggers & Sensitivity
 ![Nepi DriftBridge Fine-Tune Sticks](docs/screenshots/fine-tune.png)
@@ -60,6 +66,7 @@ Here is what we actually encountered in our setup:
 ## Key Features
 
 - **Pure Rust (`rust-app/`)**: Single **3.16 MB** native Windows x64 executable built with `eframe`/`egui` — no `.NET` runtime or WebView2 required.
+- **Built-in Play on Phone (`scrcpy`)**: Automatically detects or downloads the official `Genymobile/scrcpy` Windows release from GitHub, defaults to **Gamepad on UHID** and **Keyboard & Mouse on SDK** (`--gamepad=uhid --keyboard=sdk --mouse=sdk`), checks connected phones via `adb`, and includes a 3-step **Setup Tutorial** (`Plug in USB > Developer Options > USB Debugging`) with a one-click **"I have enabled it — Open Phone"** button.
 - **Built for everyone**: Open the app, slide **Fix Stick Drift** until the dot stays centered when you let go, and press **START**.
 - **Zero manual button mapping**: Automatically mirrors all 14 Xbox buttons, both triggers, and both thumbsticks at 250–500 Hz.
 - **Mathematically accurate radial deadzone**: Normalizes X/Y, zeroes input inside the deadzone circle, and smoothly rescales the remaining range while preserving exact direction.

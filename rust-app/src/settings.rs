@@ -3,10 +3,67 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use crate::deadzone::DeadzoneSettings;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum GamepadMode {
+    #[default]
+    Uhid,
+    Disabled,
+}
+
+impl GamepadMode {
+    pub fn as_arg(self) -> &'static str {
+        match self {
+            Self::Uhid => "uhid",
+            Self::Disabled => "disabled",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum InputMode {
+    #[default]
+    Sdk,
+    Uhid,
+    Disabled,
+}
+
+impl InputMode {
+    pub fn as_arg(self) -> &'static str {
+        match self {
+            Self::Sdk => "sdk",
+            Self::Uhid => "uhid",
+            Self::Disabled => "disabled",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+pub struct ScrcpySettings {
+    pub gamepad_mode: GamepadMode,
+    pub keyboard_mode: InputMode,
+    pub mouse_mode: InputMode,
+    pub turn_screen_off: bool,
+    pub keep_awake: bool,
+}
+
+impl Default for ScrcpySettings {
+    fn default() -> Self {
+        Self {
+            gamepad_mode: GamepadMode::Uhid,
+            keyboard_mode: InputMode::Sdk,
+            mouse_mode: InputMode::Sdk,
+            turn_screen_off: false,
+            keep_awake: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct AppSettings {
     pub deadzone: DeadzoneSettings,
+    pub scrcpy: ScrcpySettings,
     pub selected_device_instance_path: Option<String>,
     pub selected_x_input_slot: u32,
     pub polling_rate_hz: u32,
@@ -16,6 +73,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             deadzone: DeadzoneSettings::default(),
+            scrcpy: ScrcpySettings::default(),
             selected_device_instance_path: None,
             selected_x_input_slot: 0,
             polling_rate_hz: 250,
@@ -110,6 +168,9 @@ mod tests {
         assert!(current.exists());
         assert_eq!(loaded.polling_rate_hz, 333);
         assert_eq!(loaded.selected_x_input_slot, 1);
+        assert_eq!(loaded.scrcpy.gamepad_mode, GamepadMode::Uhid);
+        assert_eq!(loaded.scrcpy.keyboard_mode, InputMode::Sdk);
+        assert_eq!(loaded.scrcpy.mouse_mode, InputMode::Sdk);
 
         let _ = fs::remove_dir_all(&base);
     }

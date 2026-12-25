@@ -5,7 +5,8 @@ use crate::deadzone::{buttons, normalize_axis, process_state, stick_magnitude_pe
 use crate::dependencies::{detect_all, DependencyItem};
 use crate::devices::{enumerate_devices, ControllerDevice};
 use crate::hidhide::HidHideStatus;
-use crate::settings::{AppSettings, SettingsStore};
+use crate::scrcpy::{AndroidPhone, DownloadStatus, PhoneState, ScrcpyInstall, ScrcpyManager};
+use crate::settings::{AppSettings, GamepadMode, InputMode, SettingsStore};
 use crate::xinput::{PhysicalControllerInput, XInputReader};
 
 // Refined Dark Navy + Electric Cyan palette
@@ -29,6 +30,7 @@ const DANGER: Color32 = Color32::from_rgb(239, 68, 68);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Home,
+    Phone,
     FineTune,
     Test,
     Devices,
@@ -40,6 +42,7 @@ pub enum Page {
 impl Page {
     pub fn from_arg(s: &str) -> Self {
         match s.to_ascii_lowercase().as_str() {
+            "phone" | "scrcpy" | "play" => Self::Phone,
             "finetune" | "deadzone" | "studio" => Self::FineTune,
             "test" | "diagnostics" => Self::Test,
             "devices" | "controllers" => Self::Devices,
@@ -61,6 +64,13 @@ pub struct DriftBridgeApp {
     selected_index: usize,
     deps: Vec<DependencyItem>,
     hidhide_status: HidHideStatus,
+    scrcpy_mgr: ScrcpyManager,
+    scrcpy_install: Option<ScrcpyInstall>,
+    phones: Vec<AndroidPhone>,
+    selected_phone_idx: usize,
+    phone_check_msg: Option<(String, Color32)>,
+    show_phone_tutorial: bool,
+    last_download_state: DownloadStatus,
     toast: Option<(String, Color32, Instant)>,
     last_preview_poll: Instant,
     preview_raw: ControllerState,
@@ -69,7 +79,7 @@ pub struct DriftBridgeApp {
 }
 
 impl DriftBridgeApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, initial_page: Page, demo_mode: bool) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, initial_page: Page, demo_mode: bool, open_tutorial: bool) -> Self {
         apply_theme(&cc.egui_ctx);
 
         let mut settings_store = SettingsStore::default_locations();
@@ -99,6 +109,23 @@ impl DriftBridgeApp {
             virtual_devices.len()
         ));
 
+        let scrcpy_mgr = ScrcpyManager::new();
+        let scrcpy_install = ScrcpyManager::locate();
+        let mut phones = Vec::new();
+        let mut phone_check_msg = None;
+        if let Some(ref install) = scrcpy_install {
+            if demo_mode {
+                phones.push(AndroidPhone {
+                    serial: "RFCW1234567".into(),
+                    model: "Galaxy S23 Ultra".into(),
+                    state: PhoneState::Ready,
+                });
+                phone_check_msg = Some(("Phone ready! Click Play on Phone to open it.".into(), SUCCESS));
+            } else if let Ok(list) = scrcpy_mgr.detect_phones(install) {
+                phones = list;
+            }
+        }
+
         let mut app = Self {
             page: initial_page,
             bridge,
@@ -109,6 +136,13 @@ impl DriftBridgeApp {
             selected_index,
             deps,
             hidhide_status,
+            scrcpy_mgr,
+            scrcpy_install,
+            phones,
+            selected_phone_idx: 0,
+            phone_check_msg,
+            show_phone_tutorial: open_tutorial,
+            last_download_state: DownloadStatus::Idle,
             toast: None,
             last_preview_poll: Instant::now() - Duration::from_secs(1),
             preview_raw: ControllerState::NEUTRAL,
@@ -162,6 +196,85 @@ impl DriftBridgeApp {
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
         self.hidhide_status = self.bridge.hidhide().get_status(&exe);
+    }
+
+    fn refresh_phones(&mut self) {
+        self.scrcpy_install = ScrcpyManager::locate();
+        let Some(install) = self.scrcpy_install.clone() else {
+            self.phones.clear();
+            self.phone_check_msg = Some(("scrcpy is not installed yet. Click Download scrcpy first.".into(), WARNING));
+            return;
+        };
+
+        match self.scrcpy_mgr.detect_phones(&install) {
+            Ok(list) => {
+                self.phones = list;
+                if self.selected_phone_idx >= self.phones.len() {
+                    self.selected_phone_idx = 0;
+                }
+                if self.phones.is_empty() {
+                    self.phone_check_msg = Some(("No phone found yet. Plug in USB and follow the 3 steps below.".into(), WARNING));
+                } else if self.phones.iter().any(|p| p.state == PhoneState::Ready) {
+                    self.phone_check_msg = Some(("Phone connected and ready!".into(), SUCCESS));
+                } else if self.phones.iter().any(|p| p.state == PhoneState::Unauthorized) {
+                    self.phone_check_msg = Some(("Look at your phone screen and tap 'Allow' on the USB debugging popup.".into(), WARNING));
+                } else {
+                    self.phone_check_msg = Some(("Phone is offline. Unplug the USB cable and plug it back in.".into(), WARNING));
+                }
+            }
+            Err(e) => {
+                self.phone_check_msg = Some((e, DANGER));
+            }
+        }
+    }
+
+    fn open_phone_flow(&mut self, from_tutorial: bool) {
+        self.scrcpy_install = ScrcpyManager::locate();
+        let Some(install) = self.scrcpy_install.clone() else {
+            self.page = Page::Phone;
+            self.show_phone_tutorial = false;
+            self.scrcpy_mgr.start_download();
+            self.set_toast("Downloading official scrcpy from GitHub...", ACCENT);
+            return;
+        };
+
+        self.refresh_phones();
+        let ready_serial = self
+            .phones
+            .get(self.selected_phone_idx)
+            .filter(|p| p.state == PhoneState::Ready)
+            .or_else(|| self.phones.iter().find(|p| p.state == PhoneState::Ready))
+            .map(|p| p.serial.clone());
+
+        if let Some(serial) = ready_serial {
+            match self.scrcpy_mgr.launch(&install, Some(&serial), &self.settings.scrcpy) {
+                Ok(()) => {
+                    self.show_phone_tutorial = false;
+                    self.bridge.log(&format!(
+                        "Opened phone ({serial}) via scrcpy [gamepad={}, keyboard={}, mouse={}].",
+                        self.settings.scrcpy.gamepad_mode.as_arg(),
+                        self.settings.scrcpy.keyboard_mode.as_arg(),
+                        self.settings.scrcpy.mouse_mode.as_arg(),
+                    ));
+                    self.set_toast("Phone opened! Your clean controller is ready to play.", SUCCESS);
+                }
+                Err(e) => {
+                    self.phone_check_msg = Some((e.clone(), DANGER));
+                    self.set_toast(e, DANGER);
+                }
+            }
+        } else {
+            self.page = Page::Phone;
+            self.show_phone_tutorial = true;
+            if from_tutorial {
+                let msg = if self.phones.iter().any(|p| p.state == PhoneState::Unauthorized) {
+                    "Almost there! Check your phone screen and tap 'Allow' for USB debugging, then click again."
+                } else {
+                    "Still couldn't find your phone. Make sure the USB cable supports data and USB debugging is turned ON."
+                };
+                self.phone_check_msg = Some((msg.into(), WARNING));
+            }
+        }
     }
 
     fn set_toast(&mut self, msg: impl Into<String>, color: Color32) {
@@ -256,6 +369,21 @@ impl eframe::App for DriftBridgeApp {
             self.preview_out = process_state(self.preview_raw, &self.settings.deadzone);
         }
 
+        // Poll background scrcpy download completion
+        let dl_state = self.scrcpy_mgr.download_state();
+        match (&self.last_download_state, &dl_state) {
+            (DownloadStatus::Working(_), DownloadStatus::Succeeded(msg)) => {
+                self.scrcpy_install = ScrcpyManager::locate();
+                self.set_toast(msg.clone(), SUCCESS);
+                self.refresh_phones();
+            }
+            (DownloadStatus::Working(_), DownloadStatus::Failed(err)) => {
+                self.set_toast(err.clone(), DANGER);
+            }
+            _ => {}
+        }
+        self.last_download_state = dl_state.clone();
+
         ctx.request_repaint_after(Duration::from_millis(if snap.is_running { 33 } else { 50 }));
 
         // Sidebar
@@ -290,6 +418,7 @@ impl eframe::App for DriftBridgeApp {
                 ui.label(RichText::new("SIMPLE").size(10.0).strong().color(TEXT_MUTED));
                 ui.add_space(4.0);
                 self.nav_item(ui, Page::Home, "Home");
+                self.nav_item(ui, Page::Phone, "Play on Phone");
                 self.nav_item(ui, Page::FineTune, "Fine-Tune Sticks");
                 self.nav_item(ui, Page::Test, "Test Controller");
 
@@ -378,6 +507,7 @@ impl eframe::App for DriftBridgeApp {
 
                 egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| match self.page {
                     Page::Home => self.render_home(ui, &snap),
+                    Page::Phone => self.render_phone(ui, &dl_state),
                     Page::FineTune => self.render_fine_tune(ui, &snap),
                     Page::Test => self.render_test(ui, &snap),
                     Page::Devices => self.render_devices(ui, &snap),
@@ -386,6 +516,10 @@ impl eframe::App for DriftBridgeApp {
                     Page::About => self.render_about(ui),
                 });
             });
+
+        if self.show_phone_tutorial {
+            self.render_phone_tutorial(ctx);
+        }
     }
 }
 
@@ -443,9 +577,21 @@ impl DriftBridgeApp {
                     let btn = egui::Button::new(RichText::new(btn_text).size(15.0).strong().color(btn_fg))
                         .fill(btn_bg)
                         .rounding(8.0)
-                        .min_size(Vec2::new(136.0, 44.0));
+                        .min_size(Vec2::new(124.0, 44.0));
                     if ui.add(btn).clicked() {
                         self.toggle_bridge();
+                    }
+
+                    ui.add_space(6.0);
+                    let phone_btn = egui::Button::new(
+                        RichText::new("Play on Phone").size(12.5).strong().color(TEXT_PRIMARY),
+                    )
+                    .fill(Color32::from_rgb(24, 36, 56))
+                    .stroke(Stroke::new(1.0_f32, BORDER))
+                    .rounding(8.0)
+                    .min_size(Vec2::new(126.0, 44.0));
+                    if ui.add(phone_btn).on_hover_text("Check for your connected Android phone and open scrcpy").clicked() {
+                        self.open_phone_flow(false);
                     }
                 });
             });
@@ -606,6 +752,365 @@ impl DriftBridgeApp {
                 stage_chip(&mut cols[4], "5. Hide Original", snap.stage_hidhide);
             });
         });
+    }
+
+    fn render_phone(&mut self, ui: &mut egui::Ui, dl_state: &DownloadStatus) {
+        let scrcpy_running = self.scrcpy_mgr.is_scrcpy_running();
+        let installed = self.scrcpy_install.is_some();
+
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(RichText::new("Play on Phone").size(20.0).strong());
+                ui.label(
+                    RichText::new("Mirror your Android phone screen with UHID gamepad and SDK keyboard & mouse.")
+                        .size(12.0)
+                        .color(TEXT_SECONDARY),
+                );
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.button("Setup Tutorial").clicked() {
+                    self.show_phone_tutorial = true;
+                }
+                if ui.button("Check for Phone").clicked() {
+                    self.refresh_phones();
+                }
+            });
+        });
+
+        ui.add_space(12.0);
+
+        // Download / Open Phone Hero Card
+        card_compact(ui, |ui| {
+            if !installed {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new("SCRCPY NOT INSTALLED").size(10.5).strong().color(WARNING));
+                        ui.add_space(2.0);
+                        ui.label(
+                            RichText::new("Download the official scrcpy release from GitHub directly into Nepi DriftBridge.")
+                                .size(12.5)
+                                .color(TEXT_SECONDARY),
+                        );
+                        if let DownloadStatus::Working(msg) = dl_state {
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(msg).size(12.0).color(ACCENT_BRIGHT));
+                        } else if let DownloadStatus::Failed(err) = dl_state {
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(err).size(12.0).color(DANGER));
+                        }
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let busy = matches!(dl_state, DownloadStatus::Working(_));
+                        let label = if busy { "Downloading..." } else { "Download scrcpy" };
+                        let btn = egui::Button::new(RichText::new(label).size(13.5).strong().color(Color32::from_rgb(4, 19, 30)))
+                            .fill(ACCENT)
+                            .rounding(8.0)
+                            .min_size(Vec2::new(158.0, 42.0));
+                        if ui.add_enabled(!busy, btn).clicked() {
+                            self.scrcpy_mgr.start_download();
+                        }
+                    });
+                });
+            } else {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("SCRCPY READY").size(10.5).strong().color(SUCCESS));
+                            if let Some(ref inst) = self.scrcpy_install {
+                                pill(ui, if inst.is_managed { "Managed" } else { "System PATH" }, ACCENT);
+                            }
+                        });
+                        ui.add_space(3.0);
+                        let sub = if scrcpy_running {
+                            "Your phone window is open! Press START on Home if your controller isn't bridged yet."
+                        } else if self.phones.iter().any(|p| p.state == PhoneState::Ready) {
+                            "Phone detected and ready. Click Play on Phone to mirror it right now."
+                        } else {
+                            "Click Open Phone to check USB connection, or open the Setup Tutorial."
+                        };
+                        ui.label(RichText::new(sub).size(12.5).color(TEXT_SECONDARY));
+                    });
+
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if scrcpy_running {
+                            let btn = egui::Button::new(RichText::new("Close Phone").size(13.5).strong().color(Color32::WHITE))
+                                .fill(DANGER)
+                                .rounding(8.0)
+                                .min_size(Vec2::new(150.0, 44.0));
+                            if ui.add(btn).clicked() {
+                                self.scrcpy_mgr.close();
+                                self.set_toast("Phone window closed.", TEXT_SECONDARY);
+                            }
+                        } else {
+                            let btn = egui::Button::new(RichText::new("Play on Phone").size(13.5).strong().color(Color32::from_rgb(4, 19, 30)))
+                                .fill(ACCENT)
+                                .rounding(8.0)
+                                .min_size(Vec2::new(150.0, 44.0));
+                            if ui.add(btn).clicked() {
+                                self.open_phone_flow(false);
+                            }
+                        }
+                    });
+                });
+
+                if let Some((ref msg, col)) = self.phone_check_msg {
+                    ui.add_space(8.0);
+                    egui::Frame::none()
+                        .fill(Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 24))
+                        .stroke(Stroke::new(1.0_f32, col))
+                        .rounding(6.0)
+                        .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(RichText::new(msg).size(12.0).color(TEXT_PRIMARY));
+                        });
+                }
+            }
+        });
+
+        ui.add_space(12.0);
+
+        // Connected Phones Card
+        card_compact(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("CONNECTED PHONES").size(10.5).strong().color(TEXT_MUTED));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.small_button("Need help connecting?").clicked() {
+                        self.show_phone_tutorial = true;
+                    }
+                });
+            });
+            ui.add_space(8.0);
+
+            if self.phones.is_empty() {
+                ui.label(RichText::new("No Android phone detected yet.").size(12.5).color(TEXT_SECONDARY));
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new("Plug in your phone with a USB cable, enable Developer Options & USB Debugging, then click Open Phone.")
+                        .size(11.5)
+                        .color(TEXT_MUTED),
+                );
+            } else {
+                for (i, phone) in self.phones.iter().enumerate() {
+                    let selected = i == self.selected_phone_idx;
+                    let badge_col = match phone.state {
+                        PhoneState::Ready => SUCCESS,
+                        PhoneState::Unauthorized => WARNING,
+                        PhoneState::Offline => DANGER,
+                    };
+                    egui::Frame::none()
+                        .fill(if selected { Color32::from_rgb(20, 34, 54) } else { BG_INNER })
+                        .stroke(Stroke::new(1.0_f32, if selected { ACCENT } else { BORDER }))
+                        .rounding(6.0)
+                        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                let resp = ui.add(
+                                    egui::Label::new(
+                                        RichText::new(phone.display_name())
+                                            .strong()
+                                            .size(12.5)
+                                            .color(if selected { TEXT_PRIMARY } else { TEXT_SECONDARY }),
+                                    )
+                                    .sense(Sense::click()),
+                                );
+                                if resp.clicked() {
+                                    self.selected_phone_idx = i;
+                                }
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    pill(ui, phone.state.friendly_label(), badge_col);
+                                });
+                            });
+                        });
+                    ui.add_space(4.0);
+                }
+            }
+        });
+
+        ui.add_space(12.0);
+
+        // Input Mode Options Card (defaults: Gamepad=UHID, Keyboard=SDK, Mouse=SDK)
+        card_compact(ui, |ui| {
+            ui.label(RichText::new("PHONE INPUT OPTIONS").size(10.5).strong().color(ACCENT));
+            ui.add_space(2.0);
+            ui.label(
+                RichText::new("Defaults are already set for mobile games: Gamepad on UHID, Keyboard & Mouse on SDK.")
+                    .size(11.5)
+                    .color(TEXT_SECONDARY),
+            );
+            ui.add_space(10.0);
+
+            let mut changed = false;
+
+            ui.horizontal(|ui| {
+                ui.allocate_ui_with_layout(Vec2::new(110.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new("Gamepad").size(12.5).strong());
+                });
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.gamepad_mode, GamepadMode::Uhid, "UHID (Recommended)");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.gamepad_mode, GamepadMode::Disabled, "Off");
+            });
+            ui.add_space(4.0);
+
+            ui.horizontal(|ui| {
+                ui.allocate_ui_with_layout(Vec2::new(110.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new("Keyboard").size(12.5).strong());
+                });
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.keyboard_mode, InputMode::Sdk, "SDK (Recommended)");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.keyboard_mode, InputMode::Uhid, "UHID");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.keyboard_mode, InputMode::Disabled, "Off");
+            });
+            ui.add_space(4.0);
+
+            ui.horizontal(|ui| {
+                ui.allocate_ui_with_layout(Vec2::new(110.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new("Mouse").size(12.5).strong());
+                });
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.mouse_mode, InputMode::Sdk, "SDK (Recommended)");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.mouse_mode, InputMode::Uhid, "UHID");
+                changed |= mode_chip(ui, &mut self.settings.scrcpy.mouse_mode, InputMode::Disabled, "Off");
+            });
+
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                changed |= ui.checkbox(&mut self.settings.scrcpy.keep_awake, "Keep phone awake").changed();
+                ui.add_space(16.0);
+                changed |= ui.checkbox(&mut self.settings.scrcpy.turn_screen_off, "Turn off phone screen while playing").changed();
+            });
+
+            ui.add_space(8.0);
+            let preview_args = crate::scrcpy::build_scrcpy_args(
+                self.phones.get(self.selected_phone_idx).map(|p| p.serial.as_str()),
+                &self.settings.scrcpy,
+            );
+            egui::Frame::none().fill(BG_INNER).rounding(5.0).inner_margin(egui::Margin::symmetric(10.0, 6.0)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new(format!("scrcpy {}", preview_args.join(" ")))
+                        .monospace()
+                        .size(10.5)
+                        .color(TEXT_MUTED),
+                );
+            });
+
+            if changed {
+                self.save_settings();
+            }
+        });
+    }
+
+    fn render_phone_tutorial(&mut self, ctx: &egui::Context) {
+        let mut close_clicked = false;
+        let mut confirm_clicked = false;
+
+        // Soft backdrop (Middle order so the Foreground modal renders crisply on top)
+        let screen = ctx.screen_rect();
+        egui::Area::new(egui::Id::new("tutorial_backdrop"))
+            .fixed_pos(screen.min)
+            .order(egui::Order::Middle)
+            .show(ctx, |ui| {
+                let (rect, _) = ui.allocate_exact_size(screen.size(), Sense::click());
+                ui.painter().rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(4, 8, 16, 185));
+            });
+
+        egui::Window::new("Connect Your Android Phone")
+            .order(egui::Order::Foreground)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .fixed_size(Vec2::new(530.0, 0.0))
+            .frame(
+                egui::Frame::none()
+                    .fill(BG_CARD)
+                    .stroke(Stroke::new(1.5_f32, ACCENT))
+                    .rounding(10.0)
+                    .inner_margin(egui::Margin::same(22.0)),
+            )
+            .title_bar(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Connect Your Android Phone").size(18.5).strong().color(TEXT_PRIMARY));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        pill(ui, "3 Easy Steps", ACCENT);
+                    });
+                });
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new("Do this once on your phone so Nepi DriftBridge can open it with scrcpy.")
+                        .size(12.0)
+                        .color(TEXT_SECONDARY),
+                );
+
+                ui.add_space(14.0);
+
+                tutorial_step(
+                    ui,
+                    "1",
+                    "Plug in your phone with a USB cable",
+                    "Use a data cable (not a charge-only cable) and unlock your phone screen.",
+                );
+                ui.add_space(8.0);
+                tutorial_step(
+                    ui,
+                    "2",
+                    "Enable Developer Options",
+                    "Open Settings > About phone > tap \"Build number\" 7 times until it says you are a developer.",
+                );
+                ui.add_space(8.0);
+                tutorial_step(
+                    ui,
+                    "3",
+                    "Turn on USB Debugging",
+                    "Open Settings > Developer options > switch \"USB debugging\" ON. When the popup appears on your phone, tap \"Allow\".",
+                );
+
+                if let Some((ref msg, col)) = self.phone_check_msg {
+                    ui.add_space(12.0);
+                    egui::Frame::none()
+                        .fill(Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 26))
+                        .stroke(Stroke::new(1.0_f32, col))
+                        .rounding(6.0)
+                        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(RichText::new(msg).size(12.0).color(TEXT_PRIMARY));
+                        });
+                }
+
+                ui.add_space(16.0);
+                ui.horizontal(|ui| {
+                    let cancel_btn = egui::Button::new(RichText::new("Close").size(12.5).color(TEXT_SECONDARY))
+                        .fill(Color32::from_rgb(24, 34, 52))
+                        .stroke(Stroke::new(1.0_f32, BORDER))
+                        .rounding(7.0)
+                        .min_size(Vec2::new(96.0, 38.0));
+                    if ui.add(cancel_btn).clicked() {
+                        close_clicked = true;
+                    }
+
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let ok_btn = egui::Button::new(
+                            RichText::new("I have enabled it — Open Phone")
+                                .size(13.0)
+                                .strong()
+                                .color(Color32::from_rgb(4, 19, 30)),
+                        )
+                        .fill(ACCENT)
+                        .rounding(7.0)
+                        .min_size(Vec2::new(250.0, 38.0));
+                        if ui.add(ok_btn).clicked() {
+                            confirm_clicked = true;
+                        }
+                    });
+                });
+            });
+
+        if close_clicked {
+            self.show_phone_tutorial = false;
+        }
+        if confirm_clicked {
+            self.open_phone_flow(true);
+        }
     }
 
     fn render_fine_tune(&mut self, ui: &mut egui::Ui, snap: &BridgeSnapshot) {
@@ -953,7 +1458,7 @@ impl DriftBridgeApp {
         ui.add_space(12.0);
 
         card_compact(ui, |ui| {
-            ui.label(RichText::new("Nepi DriftBridge v1.0.0").size(16.0).strong().color(ACCENT));
+            ui.label(RichText::new("Nepi DriftBridge v1.1.0").size(16.0).strong().color(ACCENT));
             ui.add_space(6.0);
             ui.label(
                 RichText::new("If your Xbox controller stick drifts and makes your character walk on its own, Nepi DriftBridge filters out that unwanted movement and sends a clean virtual Xbox 360 controller to your games and scrcpy.")
@@ -1024,6 +1529,52 @@ fn legend_dot(ui: &mut egui::Ui, color: Color32, text: &str) {
     let (r, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
     ui.painter().circle_filled(r.center(), 4.2, color);
     ui.label(RichText::new(text).size(11.0).color(color));
+}
+
+fn mode_chip<T: PartialEq + Copy>(ui: &mut egui::Ui, target: &mut T, value: T, label: &str) -> bool {
+    let selected = *target == value;
+    let btn = egui::Button::new(
+        RichText::new(label)
+            .size(11.5)
+            .strong()
+            .color(if selected { Color32::from_rgb(4, 19, 30) } else { TEXT_PRIMARY }),
+    )
+    .fill(if selected { ACCENT } else { Color32::from_rgb(24, 34, 52) })
+    .stroke(Stroke::new(1.0_f32, if selected { ACCENT } else { BORDER }))
+    .rounding(5.0);
+    if ui.add(btn).clicked() {
+        *target = value;
+        return true;
+    }
+    false
+}
+
+fn tutorial_step(ui: &mut egui::Ui, number: &str, title: &str, detail: &str) {
+    egui::Frame::none()
+        .fill(BG_INNER)
+        .stroke(Stroke::new(1.0_f32, BORDER))
+        .rounding(7.0)
+        .inner_margin(egui::Margin::symmetric(12.0, 10.0))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
+                ui.painter().circle_filled(r.center(), 13.0, Color32::from_rgba_unmultiplied(6, 182, 212, 42));
+                ui.painter().circle_stroke(r.center(), 13.0, Stroke::new(1.2_f32, ACCENT));
+                ui.painter().text(
+                    r.center(),
+                    egui::Align2::CENTER_CENTER,
+                    number,
+                    FontId::proportional(13.0),
+                    ACCENT_BRIGHT,
+                );
+                ui.add_space(6.0);
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(title).size(13.0).strong().color(TEXT_PRIMARY));
+                    ui.label(RichText::new(detail).size(11.5).color(TEXT_SECONDARY));
+                });
+            });
+        });
 }
 
 fn pill(ui: &mut egui::Ui, text: &str, color: Color32) {
