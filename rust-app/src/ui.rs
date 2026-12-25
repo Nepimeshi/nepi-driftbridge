@@ -12,23 +12,27 @@ use crate::settings::{
 };
 use crate::xinput::{PhysicalControllerInput, XInputReader};
 
-// Refined Dark Navy + Electric Cyan palette
-const BG_CANVAS: Color32 = Color32::from_rgb(10, 14, 23);
-const BG_SIDEBAR: Color32 = Color32::from_rgb(13, 19, 31);
-const BG_CARD: Color32 = Color32::from_rgb(18, 26, 40);
-const BG_INNER: Color32 = Color32::from_rgb(12, 19, 31);
-const BORDER: Color32 = Color32::from_rgb(33, 47, 68);
-const BORDER_SUBTLE: Color32 = Color32::from_rgb(24, 35, 53);
+// Precision Diagnostic & Hardware Repair Bench palette
+// (neutral matte graphite + instrument amber + calm emerald — zero gaming navy/blue)
+const BG_CANVAS: Color32 = Color32::from_rgb(22, 23, 25);
+const BG_SIDEBAR: Color32 = Color32::from_rgb(28, 29, 32);
+const BG_CARD: Color32 = Color32::from_rgb(34, 36, 40);
+const BG_INNER: Color32 = Color32::from_rgb(24, 26, 29);
+const BG_SURFACE: Color32 = Color32::from_rgb(42, 45, 50);
+const BG_SURFACE_HOVER: Color32 = Color32::from_rgb(52, 56, 62);
+const BORDER: Color32 = Color32::from_rgb(54, 58, 65);
+const BORDER_SUBTLE: Color32 = Color32::from_rgb(42, 45, 50);
 
-const TEXT_PRIMARY: Color32 = Color32::from_rgb(241, 245, 249);
-const TEXT_SECONDARY: Color32 = Color32::from_rgb(158, 174, 196);
-const TEXT_MUTED: Color32 = Color32::from_rgb(112, 128, 152);
+const TEXT_PRIMARY: Color32 = Color32::from_rgb(242, 243, 245);
+const TEXT_SECONDARY: Color32 = Color32::from_rgb(168, 173, 182);
+const TEXT_MUTED: Color32 = Color32::from_rgb(118, 124, 134);
+const TEXT_ON_ACCENT: Color32 = Color32::from_rgb(24, 18, 8);
 
-const ACCENT: Color32 = Color32::from_rgb(6, 182, 212);
-const ACCENT_BRIGHT: Color32 = Color32::from_rgb(34, 211, 238);
-const SUCCESS: Color32 = Color32::from_rgb(16, 185, 129);
-const WARNING: Color32 = Color32::from_rgb(245, 158, 11);
-const DANGER: Color32 = Color32::from_rgb(239, 68, 68);
+const ACCENT: Color32 = Color32::from_rgb(229, 169, 60);
+const ACCENT_BRIGHT: Color32 = Color32::from_rgb(240, 188, 94);
+const SUCCESS: Color32 = Color32::from_rgb(52, 179, 123);
+const WARNING: Color32 = Color32::from_rgb(224, 142, 69);
+const DANGER: Color32 = Color32::from_rgb(220, 85, 85);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -408,11 +412,11 @@ impl eframe::App for DriftBridgeApp {
                 ui.horizontal(|ui| {
                     let (icon_rect, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
                     let p = ui.painter();
-                    p.rect_filled(icon_rect, 8.0, Color32::from_rgb(15, 31, 51));
+                    p.rect_filled(icon_rect, 8.0, Color32::from_rgb(40, 35, 25));
                     p.rect_stroke(icon_rect, 8.0, Stroke::new(1.4_f32, ACCENT));
                     p.circle_stroke(icon_rect.center(), 9.0, Stroke::new(2.0_f32, ACCENT));
-                    p.circle_filled(icon_rect.center(), 4.5, Color32::from_rgba_unmultiplied(6, 182, 212, 70));
-                    p.circle_filled(icon_rect.center(), 2.2, Color32::from_rgb(165, 243, 252));
+                    p.circle_filled(icon_rect.center(), 4.5, Color32::from_rgba_unmultiplied(229, 169, 60, 75));
+                    p.circle_filled(icon_rect.center(), 2.2, ACCENT_BRIGHT);
 
                     ui.add_space(6.0);
                     ui.vertical(|ui| {
@@ -533,14 +537,14 @@ impl eframe::App for DriftBridgeApp {
 impl DriftBridgeApp {
     fn nav_item(&mut self, ui: &mut egui::Ui, page: Page, label: &str) {
         let active = self.page == page;
-        let bg = if active { Color32::from_rgb(22, 35, 56) } else { Color32::TRANSPARENT };
+        let bg = if active { Color32::from_rgb(44, 42, 36) } else { Color32::TRANSPARENT };
         let fg = if active { TEXT_PRIMARY } else { TEXT_SECONDARY };
         let desired = Vec2::new(ui.available_width(), 34.0);
         let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
         let p = ui.painter();
 
         if active || resp.hovered() {
-            p.rect_filled(rect, 6.0, if active { bg } else { Color32::from_rgb(19, 28, 44) });
+            p.rect_filled(rect, 6.0, if active { bg } else { BG_SURFACE });
         }
         if active {
             let bar = Rect::from_min_size(Pos2::new(rect.left() + 4.0, rect.center().y - 8.0), Vec2::new(3.0, 16.0));
@@ -580,7 +584,7 @@ impl DriftBridgeApp {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let btn_text = if snap.is_running { "STOP" } else { "START" };
                     let btn_bg = if snap.is_running { DANGER } else { ACCENT };
-                    let btn_fg = if snap.is_running { Color32::WHITE } else { Color32::from_rgb(4, 19, 30) };
+                    let btn_fg = if snap.is_running { Color32::WHITE } else { TEXT_ON_ACCENT };
                     let btn = egui::Button::new(RichText::new(btn_text).size(15.0).strong().color(btn_fg))
                         .fill(btn_bg)
                         .rounding(8.0)
@@ -593,7 +597,7 @@ impl DriftBridgeApp {
                     let phone_btn = egui::Button::new(
                         RichText::new("Play on Phone").size(12.5).strong().color(TEXT_PRIMARY),
                     )
-                    .fill(Color32::from_rgb(24, 36, 56))
+                    .fill(BG_SURFACE)
                     .stroke(Stroke::new(1.0_f32, BORDER))
                     .rounding(8.0)
                     .min_size(Vec2::new(126.0, 44.0));
@@ -660,9 +664,9 @@ impl DriftBridgeApp {
                     let b = egui::Button::new(
                         RichText::new(label)
                             .size(11.5)
-                            .color(if selected { Color32::from_rgb(4, 19, 30) } else { TEXT_PRIMARY }),
+                            .color(if selected { TEXT_ON_ACCENT } else { TEXT_PRIMARY }),
                     )
-                    .fill(if selected { ACCENT } else { Color32::from_rgb(24, 34, 52) })
+                    .fill(if selected { ACCENT } else { BG_SURFACE })
                     .rounding(5.0)
                     .stroke(Stroke::new(1.0_f32, if selected { ACCENT } else { BORDER }));
                     if ui.add(b).clicked() {
@@ -702,9 +706,9 @@ impl DriftBridgeApp {
                 );
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    legend_dot(ui, WARNING, "Real stick");
+                    legend_dot(ui, Color32::from_rgb(226, 228, 233), "Real stick");
                     ui.add_space(14.0);
-                    legend_dot(ui, ACCENT, "Game receives");
+                    legend_dot(ui, SUCCESS, "Calibrated output");
                 });
             });
 
@@ -733,9 +737,9 @@ impl DriftBridgeApp {
                 );
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    legend_dot(ui, WARNING, "Real stick");
+                    legend_dot(ui, Color32::from_rgb(226, 228, 233), "Real stick");
                     ui.add_space(14.0);
-                    legend_dot(ui, ACCENT, "Game receives");
+                    legend_dot(ui, SUCCESS, "Calibrated output");
                 });
             });
         });
@@ -809,7 +813,7 @@ impl DriftBridgeApp {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let busy = matches!(dl_state, DownloadStatus::Working(_));
                         let label = if busy { "Downloading..." } else { "Download scrcpy" };
-                        let btn = egui::Button::new(RichText::new(label).size(13.5).strong().color(Color32::from_rgb(4, 19, 30)))
+                        let btn = egui::Button::new(RichText::new(label).size(13.5).strong().color(TEXT_ON_ACCENT))
                             .fill(ACCENT)
                             .rounding(8.0)
                             .min_size(Vec2::new(158.0, 42.0));
@@ -849,7 +853,7 @@ impl DriftBridgeApp {
                                 self.set_toast("Phone window closed.", TEXT_SECONDARY);
                             }
                         } else {
-                            let btn = egui::Button::new(RichText::new("Play on Phone").size(13.5).strong().color(Color32::from_rgb(4, 19, 30)))
+                            let btn = egui::Button::new(RichText::new("Play on Phone").size(13.5).strong().color(TEXT_ON_ACCENT))
                                 .fill(ACCENT)
                                 .rounding(8.0)
                                 .min_size(Vec2::new(150.0, 44.0));
@@ -906,7 +910,7 @@ impl DriftBridgeApp {
                         PhoneState::Offline => DANGER,
                     };
                     egui::Frame::none()
-                        .fill(if selected { Color32::from_rgb(20, 34, 54) } else { BG_INNER })
+                        .fill(if selected { Color32::from_rgb(40, 38, 33) } else { BG_INNER })
                         .stroke(Stroke::new(1.0_f32, if selected { ACCENT } else { BORDER }))
                         .rounding(6.0)
                         .inner_margin(egui::Margin::symmetric(12.0, 8.0))
@@ -961,9 +965,9 @@ impl DriftBridgeApp {
                         RichText::new(preset.label())
                             .size(11.5)
                             .strong()
-                            .color(if selected { Color32::from_rgb(4, 19, 30) } else { TEXT_PRIMARY }),
+                            .color(if selected { TEXT_ON_ACCENT } else { TEXT_PRIMARY }),
                     )
-                    .fill(if selected { ACCENT } else { Color32::from_rgb(24, 34, 52) })
+                    .fill(if selected { ACCENT } else { BG_SURFACE })
                     .stroke(Stroke::new(1.0_f32, if selected { ACCENT } else { BORDER }))
                     .rounding(5.0);
                     let resp = ui.add(btn);
@@ -1354,7 +1358,7 @@ impl DriftBridgeApp {
             .order(egui::Order::Middle)
             .show(ctx, |ui| {
                 let (rect, _) = ui.allocate_exact_size(screen.size(), Sense::click());
-                ui.painter().rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(4, 8, 16, 185));
+                ui.painter().rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(10, 10, 12, 195));
             });
 
         egui::Window::new("Connect Your Android Phone")
@@ -1424,7 +1428,7 @@ impl DriftBridgeApp {
                 ui.add_space(16.0);
                 ui.horizontal(|ui| {
                     let cancel_btn = egui::Button::new(RichText::new("Close").size(12.5).color(TEXT_SECONDARY))
-                        .fill(Color32::from_rgb(24, 34, 52))
+                        .fill(BG_SURFACE)
                         .stroke(Stroke::new(1.0_f32, BORDER))
                         .rounding(7.0)
                         .min_size(Vec2::new(96.0, 38.0));
@@ -1437,7 +1441,7 @@ impl DriftBridgeApp {
                             RichText::new("I have enabled it — Open Phone")
                                 .size(13.0)
                                 .strong()
-                                .color(Color32::from_rgb(4, 19, 30)),
+                                .color(TEXT_ON_ACCENT),
                         )
                         .fill(ACCENT)
                         .rounding(7.0)
@@ -1802,7 +1806,7 @@ impl DriftBridgeApp {
         ui.add_space(12.0);
 
         card_compact(ui, |ui| {
-            ui.label(RichText::new("Nepi DriftBridge v1.3.0").size(16.0).strong().color(ACCENT));
+            ui.label(RichText::new("Nepi DriftBridge v1.4.0").size(16.0).strong().color(ACCENT));
             ui.add_space(6.0);
             ui.label(
                 RichText::new("If your Xbox controller stick drifts and makes your character walk on its own, Nepi DriftBridge filters out that unwanted movement and sends a clean virtual Xbox 360 controller to your games and scrcpy.")
@@ -1836,13 +1840,13 @@ fn apply_theme(ctx: &egui::Context) {
     visuals.window_fill = BG_CANVAS;
     visuals.panel_fill = BG_CANVAS;
     visuals.faint_bg_color = BG_INNER;
-    visuals.extreme_bg_color = Color32::from_rgb(24, 34, 52);
+    visuals.extreme_bg_color = BG_SURFACE;
     visuals.widgets.noninteractive.bg_fill = BG_CARD;
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT_PRIMARY);
-    visuals.widgets.inactive.bg_fill = Color32::from_rgb(28, 42, 64);
+    visuals.widgets.inactive.bg_fill = BG_SURFACE;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER);
     visuals.widgets.inactive.rounding = Rounding::same(6.0);
-    visuals.widgets.hovered.bg_fill = Color32::from_rgb(38, 56, 84);
+    visuals.widgets.hovered.bg_fill = BG_SURFACE_HOVER;
     visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, ACCENT);
     visuals.widgets.hovered.rounding = Rounding::same(6.0);
     visuals.widgets.active.bg_fill = ACCENT;
@@ -1881,9 +1885,9 @@ fn mode_chip<T: PartialEq + Copy>(ui: &mut egui::Ui, target: &mut T, value: T, l
         RichText::new(label)
             .size(11.5)
             .strong()
-            .color(if selected { Color32::from_rgb(4, 19, 30) } else { TEXT_PRIMARY }),
+            .color(if selected { TEXT_ON_ACCENT } else { TEXT_PRIMARY }),
     )
-    .fill(if selected { ACCENT } else { Color32::from_rgb(24, 34, 52) })
+    .fill(if selected { ACCENT } else { BG_SURFACE })
     .stroke(Stroke::new(1.0_f32, if selected { ACCENT } else { BORDER }))
     .rounding(5.0);
     if ui.add(btn).clicked() {
@@ -1903,7 +1907,7 @@ fn tutorial_step(ui: &mut egui::Ui, number: &str, title: &str, detail: &str) {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
-                ui.painter().circle_filled(r.center(), 13.0, Color32::from_rgba_unmultiplied(6, 182, 212, 42));
+                ui.painter().circle_filled(r.center(), 13.0, Color32::from_rgba_unmultiplied(229, 169, 60, 42));
                 ui.painter().circle_stroke(r.center(), 13.0, Stroke::new(1.2_f32, ACCENT));
                 ui.painter().text(
                     r.center(),
@@ -1934,9 +1938,9 @@ fn pill(ui: &mut egui::Ui, text: &str, color: Color32) {
 
 fn stage_chip(ui: &mut egui::Ui, label: &str, state: StageState) {
     let (stroke, bg, tag) = match state {
-        StageState::Ok => (SUCCESS, Color32::from_rgba_unmultiplied(16, 185, 129, 22), "Ready"),
-        StageState::Active => (ACCENT, Color32::from_rgba_unmultiplied(6, 182, 212, 24), "Working"),
-        StageState::Failed => (DANGER, Color32::from_rgba_unmultiplied(239, 68, 68, 26), "Failed"),
+        StageState::Ok => (SUCCESS, Color32::from_rgba_unmultiplied(52, 179, 123, 24), "Ready"),
+        StageState::Active => (ACCENT, Color32::from_rgba_unmultiplied(229, 169, 60, 26), "Working"),
+        StageState::Failed => (DANGER, Color32::from_rgba_unmultiplied(220, 85, 85, 28), "Failed"),
         StageState::Idle => (BORDER, BG_INNER, "Waiting"),
     };
     egui::Frame::none()
@@ -1996,16 +2000,16 @@ fn draw_stick(
     let center = rect.center();
     let radius = (rect.width().min(rect.height()) / 2.0 - 6.0).max(20.0);
 
-    p.circle_filled(center, radius, Color32::from_rgb(10, 16, 27));
-    p.circle_stroke(center, radius, Stroke::new(1.5_f32, Color32::from_rgb(42, 59, 86)));
-    p.circle_stroke(center, radius * 0.5, Stroke::new(1.0_f32, Color32::from_rgb(26, 37, 56)));
+    p.circle_filled(center, radius, Color32::from_rgb(20, 22, 25));
+    p.circle_stroke(center, radius, Stroke::new(1.5_f32, Color32::from_rgb(66, 70, 78)));
+    p.circle_stroke(center, radius * 0.5, Stroke::new(1.0_f32, Color32::from_rgb(44, 47, 53)));
 
-    let cross = Stroke::new(1.0_f32, Color32::from_rgb(28, 40, 58));
+    let cross = Stroke::new(1.0_f32, Color32::from_rgb(46, 49, 56));
     p.line_segment([Pos2::new(center.x - radius, center.y), Pos2::new(center.x + radius, center.y)], cross);
     p.line_segment([Pos2::new(center.x, center.y - radius), Pos2::new(center.x, center.y + radius)], cross);
 
-    let dz_fill = Color32::from_rgba_unmultiplied(245, 158, 11, 38);
-    let dz_stroke = Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(245, 158, 11, 185));
+    let dz_fill = Color32::from_rgba_unmultiplied(229, 169, 60, 34);
+    let dz_stroke = Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(229, 169, 60, 185));
     if mode == DeadzoneMode::Radial {
         let r = radius * (dz_radial.clamp(0.0, 30.0) as f32) / 100.0;
         if r > 1.0 {
@@ -2026,14 +2030,14 @@ fn draw_stick(
         center.x + (normalize_axis(raw_x) as f32) * radius,
         center.y - (normalize_axis(raw_y) as f32) * radius,
     );
-    p.circle_filled(raw_pt, 4.8, Color32::from_rgba_unmultiplied(245, 158, 11, 225));
+    p.circle_filled(raw_pt, 4.6, Color32::from_rgb(226, 228, 233));
 
     let out_pt = Pos2::new(
         center.x + (normalize_axis(out_x) as f32) * radius,
         center.y - (normalize_axis(out_y) as f32) * radius,
     );
-    p.line_segment([center, out_pt], Stroke::new(1.8_f32, ACCENT));
-    p.circle_filled(out_pt, 9.5, Color32::from_rgba_unmultiplied(6, 182, 212, 65));
-    p.circle_filled(out_pt, 5.4, ACCENT);
-    p.circle_filled(out_pt, 2.2, Color32::from_rgb(207, 250, 254));
+    p.line_segment([center, out_pt], Stroke::new(1.8_f32, SUCCESS));
+    p.circle_filled(out_pt, 9.0, Color32::from_rgba_unmultiplied(52, 179, 123, 55));
+    p.circle_filled(out_pt, 5.2, SUCCESS);
+    p.circle_filled(out_pt, 2.1, Color32::from_rgb(218, 248, 234));
 }
