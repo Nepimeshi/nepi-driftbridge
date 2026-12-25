@@ -156,6 +156,40 @@ impl ScrcpyManager {
         Ok(parse_adb_devices(&output))
     }
 
+    pub fn connect_wifi(&self, install: &ScrcpyInstall, address: &str) -> Result<String, String> {
+        let addr = address.trim();
+        if addr.is_empty() {
+            return Err("Enter your phone's IP:Port (for example 192.168.1.42:5555).".into());
+        }
+        let target = if addr.contains(':') { addr.to_string() } else { format!("{addr}:5555") };
+        let out = run_with_timeout(&install.adb_exe, &["connect", &target], Duration::from_secs(10))?;
+        let trimmed = out.trim().to_string();
+        if trimmed.to_ascii_lowercase().contains("failed")
+            || trimmed.to_ascii_lowercase().contains("cannot connect")
+        {
+            return Err(trimmed);
+        }
+        Ok(trimmed)
+    }
+
+    pub fn pair_wifi(&self, install: &ScrcpyInstall, pair_address: &str, code: &str) -> Result<String, String> {
+        let addr = pair_address.trim();
+        let pin = code.trim();
+        if addr.is_empty() || pin.is_empty() {
+            return Err("Enter both the pairing IP:Port and the 6-digit pairing code.".into());
+        }
+        let out = run_with_timeout(&install.adb_exe, &["pair", addr, pin], Duration::from_secs(12))?;
+        let trimmed = out.trim().to_string();
+        if trimmed.to_ascii_lowercase().contains("failed") {
+            return Err(trimmed);
+        }
+        Ok(trimmed)
+    }
+
+    pub fn disconnect_wifi(&self, install: &ScrcpyInstall) -> Result<String, String> {
+        run_with_timeout(&install.adb_exe, &["disconnect"], Duration::from_secs(6))
+    }
+
     pub fn list_encoders(&self, install: &ScrcpyInstall, phone_serial: Option<&str>) -> Result<(Vec<String>, Vec<String>), String> {
         let mut args: Vec<String> = vec!["--list-encoders".into()];
         if let Some(serial) = phone_serial {
@@ -350,7 +384,25 @@ pub fn build_scrcpy_args(phone_serial: Option<&str>, settings: &ScrcpySettings) 
         args.push(format!("--display-orientation={orient}"));
     }
 
-    if let Some(serial) = phone_serial {
+    if settings.wifi_enabled {
+        let addr = settings.wifi_address.trim();
+        if !addr.is_empty() {
+            let target = if addr.contains(':') {
+                addr.to_string()
+            } else {
+                format!("{addr}:5555")
+            };
+            args.push(format!("--tcpip={target}"));
+        } else {
+            args.push("--tcpip".into());
+            if let Some(serial) = phone_serial {
+                if !serial.trim().is_empty() {
+                    args.push("-s".into());
+                    args.push(serial.trim().into());
+                }
+            }
+        }
+    } else if let Some(serial) = phone_serial {
         if !serial.trim().is_empty() {
             args.push("-s".into());
             args.push(serial.trim().into());
@@ -601,6 +653,7 @@ OFF001\toffline transport_id:3
             kill_adb_on_close: true,
             orientation: DisplayOrientation::Deg90,
             extra_args: "--crop=1080:1920:0:0 --print-fps".into(),
+            ..Default::default()
         };
         let args = build_scrcpy_args(None, &s);
         for expected in [
@@ -633,6 +686,24 @@ OFF001\toffline transport_id:3
         ] {
             assert!(args.contains(&expected.to_string()), "missing {expected} in {args:?}");
         }
+    }
+
+    #[test]
+    fn builds_wifi_tcpip_args() {
+        let mut s = ScrcpySettings::default();
+        s.wifi_enabled = true;
+        let auto_args = build_scrcpy_args(Some("ABC123"), &s);
+        assert!(auto_args.contains(&"--tcpip".to_string()));
+        assert!(auto_args.contains(&"-s".to_string()));
+
+        s.wifi_address = "192.168.1.50".into();
+        let ip_args = build_scrcpy_args(Some("ABC123"), &s);
+        assert!(ip_args.contains(&"--tcpip=192.168.1.50:5555".to_string()));
+        assert!(!ip_args.contains(&"-s".to_string()));
+
+        s.wifi_address = "192.168.1.50:41234".into();
+        let port_args = build_scrcpy_args(None, &s);
+        assert!(port_args.contains(&"--tcpip=192.168.1.50:41234".to_string()));
     }
 
     #[test]

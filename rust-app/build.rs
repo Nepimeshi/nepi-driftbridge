@@ -13,8 +13,8 @@ fn main() {
         res.set("FileDescription", "Controller Deadzone Correction & Virtual Gamepad Bridge");
         res.set("CompanyName", "Nepi");
         res.set("LegalCopyright", "Copyright (c) 2026 Nepi");
-        res.set("ProductVersion", "1.4.0");
-        res.set("FileVersion", "1.4.0");
+        res.set("ProductVersion", "1.5.0");
+        res.set("FileVersion", "1.5.0");
 
         let no_admin = std::env::var("DRIFTBRIDGE_NO_ADMIN_MANIFEST")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))

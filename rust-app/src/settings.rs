@@ -176,6 +176,10 @@ pub struct ScrcpySettings {
     pub audio_buffer_ms: u32,
     pub audio_dup: bool,
 
+    // Wi-Fi mode
+    pub wifi_enabled: bool,
+    pub wifi_address: String,
+
     // Display, window & behavior
     pub keep_awake: bool,
     pub turn_screen_off: bool,
@@ -243,6 +247,8 @@ impl ScrcpySettings {
             audio_source: AudioSource::Output,
             audio_encoder: String::new(),
             audio_dup: false,
+            wifi_enabled: false,
+            wifi_address: String::new(),
             keep_awake: true,
             turn_screen_off: false,
             power_off_on_close: false,

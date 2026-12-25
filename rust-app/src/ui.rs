@@ -79,6 +79,8 @@ pub struct DriftBridgeApp {
     show_phone_tutorial: bool,
     video_encoders: Vec<String>,
     audio_encoders: Vec<String>,
+    wifi_pair_addr: String,
+    wifi_pair_code: String,
     last_download_state: DownloadStatus,
     toast: Option<(String, Color32, Instant)>,
     last_preview_poll: Instant,
@@ -153,6 +155,8 @@ impl DriftBridgeApp {
             show_phone_tutorial: open_tutorial,
             video_encoders: Vec::new(),
             audio_encoders: Vec::new(),
+            wifi_pair_addr: String::new(),
+            wifi_pair_code: String::new(),
             last_download_state: DownloadStatus::Idle,
             toast: None,
             last_preview_poll: Instant::now() - Duration::from_secs(1),
@@ -248,6 +252,26 @@ impl DriftBridgeApp {
             self.set_toast("Downloading official scrcpy from GitHub...", ACCENT);
             return;
         };
+
+        // If Wi-Fi mode is enabled with an explicit IP:Port, allow launching directly
+        // since `scrcpy --tcpip=<ip>` handles connecting automatically.
+        if self.settings.scrcpy.wifi_enabled && !self.settings.scrcpy.wifi_address.trim().is_empty() {
+            match self.scrcpy_mgr.launch(&install, None, &self.settings.scrcpy) {
+                Ok(()) => {
+                    self.show_phone_tutorial = false;
+                    self.bridge.log(&format!(
+                        "Opening phone over Wi-Fi ({}) via scrcpy --tcpip.",
+                        self.settings.scrcpy.wifi_address.trim()
+                    ));
+                    self.set_toast("Connecting to your phone over Wi-Fi...", SUCCESS);
+                }
+                Err(e) => {
+                    self.phone_check_msg = Some((e.clone(), DANGER));
+                    self.set_toast(e, DANGER);
+                }
+            }
+            return;
+        }
 
         self.refresh_phones();
         let ready_serial = self
@@ -931,6 +955,9 @@ impl DriftBridgeApp {
                                 }
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     pill(ui, phone.state.friendly_label(), badge_col);
+                                    if phone.serial.contains(':') {
+                                        pill(ui, "Wi-Fi", ACCENT);
+                                    }
                                 });
                             });
                         });
@@ -940,6 +967,93 @@ impl DriftBridgeApp {
         });
 
         ui.add_space(12.0);
+
+        // Wi-Fi Mode (Wireless scrcpy) Card
+        card_compact(ui, |ui| {
+            let mut changed = false;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("WI-FI MODE (WIRELESS)").size(10.5).strong().color(ACCENT));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    changed |= ui.checkbox(&mut self.settings.scrcpy.wifi_enabled, "Use Wi-Fi mode (--tcpip)").changed();
+                });
+            });
+            ui.add_space(3.0);
+            ui.label(
+                RichText::new("Plug in USB once with IP empty to switch to Wi-Fi automatically, or enter your phone's IP:Port to connect without a cable.")
+                    .size(11.5)
+                    .color(TEXT_SECONDARY),
+            );
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.allocate_ui_with_layout(Vec2::new(72.0, 22.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new("IP:Port").size(12.0).strong());
+                });
+                changed |= ui
+                    .add(
+                        egui::TextEdit::singleline(&mut self.settings.scrcpy.wifi_address)
+                            .hint_text("e.g. 192.168.1.42:5555 (leave empty for USB auto-switch)")
+                            .desired_width(270.0),
+                    )
+                    .changed();
+                if ui.button("Connect Wi-Fi").clicked() {
+                    if let Some(inst) = self.scrcpy_install.clone() {
+                        match self.scrcpy_mgr.connect_wifi(&inst, &self.settings.scrcpy.wifi_address) {
+                            Ok(msg) => {
+                                self.set_toast(msg, SUCCESS);
+                                self.refresh_phones();
+                            }
+                            Err(e) => self.set_toast(e, DANGER),
+                        }
+                    } else {
+                        self.set_toast("Download scrcpy first.", WARNING);
+                    }
+                }
+                if ui.button("Disconnect").clicked() {
+                    if let Some(inst) = self.scrcpy_install.clone() {
+                        let _ = self.scrcpy_mgr.disconnect_wifi(&inst);
+                        self.refresh_phones();
+                        self.set_toast("Disconnected Wi-Fi ADB devices.", TEXT_SECONDARY);
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.collapsing("Android 11+ Wireless Debugging Pairing", |ui| {
+                ui.label(
+                    RichText::new("On your phone: Developer options > Wireless debugging > Pair device with pairing code.")
+                        .size(11.0)
+                        .color(TEXT_MUTED),
+                );
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.wifi_pair_addr)
+                            .hint_text("Pair IP:Port")
+                            .desired_width(150.0),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.wifi_pair_code)
+                            .hint_text("6-digit code")
+                            .desired_width(100.0),
+                    );
+                    if ui.button("Pair Phone").clicked() {
+                        if let Some(inst) = self.scrcpy_install.clone() {
+                            match self.scrcpy_mgr.pair_wifi(&inst, &self.wifi_pair_addr, &self.wifi_pair_code) {
+                                Ok(msg) => self.set_toast(format!("Paired! {msg}"), SUCCESS),
+                                Err(e) => self.set_toast(e, DANGER),
+                            }
+                        } else {
+                            self.set_toast("Download scrcpy first.", WARNING);
+                        }
+                    }
+                });
+            });
+
+            if changed {
+                self.save_settings();
+            }
+        });
+
+        ui.add_space(10.0);
 
         // Quick Presets Card (Default: Gacha / Action)
         card_compact(ui, |ui| {
@@ -1806,7 +1920,7 @@ impl DriftBridgeApp {
         ui.add_space(12.0);
 
         card_compact(ui, |ui| {
-            ui.label(RichText::new("Nepi DriftBridge v1.4.0").size(16.0).strong().color(ACCENT));
+            ui.label(RichText::new("Nepi DriftBridge v1.5.0").size(16.0).strong().color(ACCENT));
             ui.add_space(6.0);
             ui.label(
                 RichText::new("If your Xbox controller stick drifts and makes your character walk on its own, Nepi DriftBridge filters out that unwanted movement and sends a clean virtual Xbox 360 controller to your games and scrcpy.")
