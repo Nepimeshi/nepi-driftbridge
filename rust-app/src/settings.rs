@@ -190,30 +190,59 @@ pub struct ScrcpySettings {
     pub extra_args: String,
 }
 
-impl Default for ScrcpySettings {
-    fn default() -> Self {
-        Self {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrcpyPreset {
+    GachaAction,
+    Competitive,
+    StoryCinematic,
+    WatchingVideos,
+    ChillLowHeat,
+}
+
+impl ScrcpyPreset {
+    pub const ALL: &'static [Self] = &[
+        Self::GachaAction,
+        Self::Competitive,
+        Self::StoryCinematic,
+        Self::WatchingVideos,
+        Self::ChillLowHeat,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::GachaAction => "Gacha / Action",
+            Self::Competitive => "Competitive",
+            Self::StoryCinematic => "Story / Cinematic",
+            Self::WatchingVideos => "Watching Videos",
+            Self::ChillLowHeat => "Chill / Low-Heat",
+        }
+    }
+
+    pub fn summary(self) -> &'static str {
+        match self {
+            Self::GachaAction => "Best for Silver Palace, Zenless Zone Zero & action RPGs: 20M H.265, Native, 60 FPS, 192K Opus, 0 ms latency.",
+            Self::Competitive => "Lowest latency & smoothest motion: 12M H.264, 1080p, 120 FPS, 128K Opus, 0 ms buffer.",
+            Self::StoryCinematic => "Sharpest visuals & rich audio: 30M H.265, Native, 60 FPS, 256K Opus, 0 ms buffer.",
+            Self::WatchingVideos => "Smooth playback with zero stutter: 16M H.265, Native, 60 FPS, 256K Opus, 30/50 ms buffer, Gamepad Off.",
+            Self::ChillLowHeat => "Saves battery & keeps phone cool: 8M H.264, 720p, 60 FPS, 128K Opus, phone screen off.",
+        }
+    }
+}
+
+impl ScrcpySettings {
+    pub fn from_preset(preset: ScrcpyPreset) -> Self {
+        let base = Self {
             gamepad_mode: GamepadMode::Uhid,
             keyboard_mode: InputMode::Sdk,
             mouse_mode: InputMode::Sdk,
-
             video_enabled: true,
-            video_bitrate_mbps: 8,
-            video_codec: VideoCodec::H264,
             video_encoder: String::new(),
-            max_size: 0,
-            max_fps: 0,
-            video_buffer_ms: 0,
             render_driver: RenderDriver::Auto,
-
             audio_enabled: true,
-            audio_bitrate_kbps: 128,
             audio_codec: AudioCodec::Opus,
             audio_source: AudioSource::Output,
             audio_encoder: String::new(),
-            audio_buffer_ms: 0,
             audio_dup: false,
-
             keep_awake: true,
             turn_screen_off: false,
             power_off_on_close: false,
@@ -225,7 +254,76 @@ impl Default for ScrcpySettings {
             kill_adb_on_close: false,
             orientation: DisplayOrientation::Auto,
             extra_args: String::new(),
+            video_bitrate_mbps: 20,
+            video_codec: VideoCodec::H265,
+            max_size: 0,
+            max_fps: 60,
+            video_buffer_ms: 0,
+            audio_bitrate_kbps: 192,
+            audio_buffer_ms: 0,
+        };
+
+        match preset {
+            ScrcpyPreset::GachaAction => base,
+            ScrcpyPreset::Competitive => Self {
+                video_bitrate_mbps: 12,
+                video_codec: VideoCodec::H264,
+                max_size: 1920,
+                max_fps: 120,
+                audio_bitrate_kbps: 128,
+                ..base
+            },
+            ScrcpyPreset::StoryCinematic => Self {
+                video_bitrate_mbps: 30,
+                video_codec: VideoCodec::H265,
+                max_size: 0,
+                max_fps: 60,
+                audio_bitrate_kbps: 256,
+                ..base
+            },
+            ScrcpyPreset::WatchingVideos => Self {
+                gamepad_mode: GamepadMode::Disabled,
+                video_bitrate_mbps: 16,
+                video_codec: VideoCodec::H265,
+                max_size: 0,
+                max_fps: 60,
+                video_buffer_ms: 30,
+                audio_bitrate_kbps: 256,
+                audio_buffer_ms: 50,
+                ..base
+            },
+            ScrcpyPreset::ChillLowHeat => Self {
+                video_bitrate_mbps: 8,
+                video_codec: VideoCodec::H264,
+                max_size: 1280,
+                max_fps: 60,
+                audio_bitrate_kbps: 128,
+                turn_screen_off: true,
+                ..base
+            },
         }
+    }
+
+    pub fn matching_preset(&self) -> Option<ScrcpyPreset> {
+        ScrcpyPreset::ALL.iter().copied().find(|&p| {
+            let t = Self::from_preset(p);
+            self.gamepad_mode == t.gamepad_mode
+                && self.video_bitrate_mbps == t.video_bitrate_mbps
+                && self.video_codec == t.video_codec
+                && self.max_size == t.max_size
+                && self.max_fps == t.max_fps
+                && self.video_buffer_ms == t.video_buffer_ms
+                && self.audio_bitrate_kbps == t.audio_bitrate_kbps
+                && self.audio_codec == t.audio_codec
+                && self.audio_buffer_ms == t.audio_buffer_ms
+                && self.turn_screen_off == t.turn_screen_off
+        })
+    }
+}
+
+impl Default for ScrcpySettings {
+    fn default() -> Self {
+        Self::from_preset(ScrcpyPreset::GachaAction)
     }
 }
 
@@ -343,8 +441,25 @@ mod tests {
         assert_eq!(loaded.scrcpy.gamepad_mode, GamepadMode::Uhid);
         assert_eq!(loaded.scrcpy.keyboard_mode, InputMode::Sdk);
         assert_eq!(loaded.scrcpy.mouse_mode, InputMode::Sdk);
-        assert_eq!(loaded.scrcpy.video_bitrate_mbps, 8);
-        assert_eq!(loaded.scrcpy.audio_bitrate_kbps, 128);
+        assert_eq!(loaded.scrcpy.video_bitrate_mbps, 20);
+        assert_eq!(loaded.scrcpy.video_codec, VideoCodec::H265);
+        assert_eq!(loaded.scrcpy.max_fps, 60);
+        assert_eq!(loaded.scrcpy.audio_bitrate_kbps, 192);
+        assert_eq!(loaded.scrcpy.matching_preset(), Some(ScrcpyPreset::GachaAction));
+
+        let comp = ScrcpySettings::from_preset(ScrcpyPreset::Competitive);
+        assert_eq!(comp.video_bitrate_mbps, 12);
+        assert_eq!(comp.video_codec, VideoCodec::H264);
+        assert_eq!(comp.max_fps, 120);
+
+        let vid = ScrcpySettings::from_preset(ScrcpyPreset::WatchingVideos);
+        assert_eq!(vid.gamepad_mode, GamepadMode::Disabled);
+        assert_eq!(vid.video_buffer_ms, 30);
+        assert_eq!(vid.audio_buffer_ms, 50);
+
+        let chill = ScrcpySettings::from_preset(ScrcpyPreset::ChillLowHeat);
+        assert!(chill.turn_screen_off);
+        assert_eq!(chill.max_size, 1280);
 
         let _ = fs::remove_dir_all(&base);
     }

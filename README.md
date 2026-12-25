@@ -12,7 +12,7 @@ Nepi DriftBridge reads your real Xbox controller, filters out unwanted stick dri
 
 Grab the latest ready-to-run Windows x64 build from **[GitHub Releases](https://github.com/Nepimeshi/nepi-driftbridge/releases/latest)**:
 
-- **`NepiDriftBridge-v1.2.0-win64.zip`** *(recommended)* — contains `NepiDriftBridge.exe` (pure Rust) + `Recover-PhysicalController.cmd` emergency recovery script.
+- **`NepiDriftBridge-v1.3.0-win64.zip`** *(recommended)* — contains `NepiDriftBridge.exe` (pure Rust) + `Recover-PhysicalController.cmd` emergency recovery script.
 - **`NepiDriftBridge.exe`** — standalone executable (no `.NET` or WebView2 runtime needed).
 - **`SHA256SUMS.txt`** — SHA-256 checksums for verification.
 

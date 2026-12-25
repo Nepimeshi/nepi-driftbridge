@@ -558,9 +558,10 @@ OFF001\toffline transport_id:3
         assert!(args.contains(&"--gamepad=uhid".to_string()));
         assert!(args.contains(&"--keyboard=sdk".to_string()));
         assert!(args.contains(&"--mouse=sdk".to_string()));
-        assert!(args.contains(&"--video-bit-rate=8M".to_string()));
-        assert!(args.contains(&"--video-codec=h264".to_string()));
-        assert!(args.contains(&"--audio-bit-rate=128K".to_string()));
+        assert!(args.contains(&"--video-bit-rate=20M".to_string()));
+        assert!(args.contains(&"--video-codec=h265".to_string()));
+        assert!(args.contains(&"--max-fps=60".to_string()));
+        assert!(args.contains(&"--audio-bit-rate=192K".to_string()));
         assert!(args.contains(&"--audio-codec=opus".to_string()));
         assert!(args.contains(&"--audio-source=output".to_string()));
         assert!(args.contains(&"--stay-awake".to_string()));

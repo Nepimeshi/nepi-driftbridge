@@ -8,7 +8,7 @@ use crate::hidhide::HidHideStatus;
 use crate::scrcpy::{AndroidPhone, DownloadStatus, PhoneState, ScrcpyInstall, ScrcpyManager};
 use crate::settings::{
     AppSettings, AudioCodec, AudioSource, DisplayOrientation, GamepadMode, InputMode, RenderDriver,
-    ScrcpySettings, SettingsStore, VideoCodec,
+    ScrcpyPreset, ScrcpySettings, SettingsStore, VideoCodec,
 };
 use crate::xinput::{PhysicalControllerInput, XInputReader};
 
@@ -937,6 +937,57 @@ impl DriftBridgeApp {
 
         ui.add_space(12.0);
 
+        // Quick Presets Card (Default: Gacha / Action)
+        card_compact(ui, |ui| {
+            let active_preset = self.settings.scrcpy.matching_preset();
+            let mut hovered_preset: Option<ScrcpyPreset> = None;
+
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("QUICK PRESETS").size(10.5).strong().color(ACCENT));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.small_button("Reset to Default").clicked() {
+                        self.settings.scrcpy = ScrcpySettings::default();
+                        self.save_settings();
+                        self.set_toast("Reset phone options to Gacha / Action default.", SUCCESS);
+                    }
+                });
+            });
+            ui.add_space(6.0);
+
+            ui.horizontal_wrapped(|ui| {
+                for &preset in ScrcpyPreset::ALL {
+                    let selected = active_preset == Some(preset);
+                    let btn = egui::Button::new(
+                        RichText::new(preset.label())
+                            .size(11.5)
+                            .strong()
+                            .color(if selected { Color32::from_rgb(4, 19, 30) } else { TEXT_PRIMARY }),
+                    )
+                    .fill(if selected { ACCENT } else { Color32::from_rgb(24, 34, 52) })
+                    .stroke(Stroke::new(1.0_f32, if selected { ACCENT } else { BORDER }))
+                    .rounding(5.0);
+                    let resp = ui.add(btn);
+                    if resp.hovered() {
+                        hovered_preset = Some(preset);
+                    }
+                    if resp.clicked() {
+                        self.settings.scrcpy = ScrcpySettings::from_preset(preset);
+                        self.save_settings();
+                        self.set_toast(format!("Applied preset: {}", preset.label()), ACCENT);
+                    }
+                }
+            });
+
+            let tip = hovered_preset
+                .or(active_preset)
+                .map(ScrcpyPreset::summary)
+                .unwrap_or("Custom settings active. Click a preset above or Reset to Default.");
+            ui.add_space(4.0);
+            ui.label(RichText::new(tip).size(11.5).color(TEXT_SECONDARY));
+        });
+
+        ui.add_space(10.0);
+
         // Controls Sent to Phone Card
         card_compact(ui, |ui| {
             ui.horizontal(|ui| {
@@ -1751,7 +1802,7 @@ impl DriftBridgeApp {
         ui.add_space(12.0);
 
         card_compact(ui, |ui| {
-            ui.label(RichText::new("Nepi DriftBridge v1.2.0").size(16.0).strong().color(ACCENT));
+            ui.label(RichText::new("Nepi DriftBridge v1.3.0").size(16.0).strong().color(ACCENT));
             ui.add_space(6.0);
             ui.label(
                 RichText::new("If your Xbox controller stick drifts and makes your character walk on its own, Nepi DriftBridge filters out that unwanted movement and sends a clean virtual Xbox 360 controller to your games and scrcpy.")
