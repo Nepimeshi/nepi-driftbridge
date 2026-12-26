@@ -1920,7 +1920,7 @@ impl DriftBridgeApp {
         ui.add_space(12.0);
 
         card_compact(ui, |ui| {
-            ui.label(RichText::new("Nepi DriftBridge v1.5.0").size(16.0).strong().color(ACCENT));
+            ui.label(RichText::new("Nepi DriftBridge v1.5.1").size(16.0).strong().color(ACCENT));
             ui.add_space(6.0);
             ui.label(
                 RichText::new("If your Xbox controller stick drifts and makes your character walk on its own, Nepi DriftBridge filters out that unwanted movement and sends a clean virtual Xbox 360 controller to your games and scrcpy.")

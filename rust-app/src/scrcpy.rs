@@ -5,7 +5,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-use crate::settings::ScrcpySettings;
+use crate::settings::{InputMode, ScrcpySettings};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const OFFICIAL_RELEASE_PREFIX: &str = "https://github.com/Genymobile/scrcpy/releases/download/";
@@ -303,10 +303,18 @@ pub fn is_official_scrcpy_url(url: &str) -> bool {
 }
 
 pub fn build_scrcpy_args(phone_serial: Option<&str>, settings: &ScrcpySettings) -> Vec<String> {
+    // SDK mouse requires video playback; automatically fall back to disabled when video is off
+    // so audio-only + gamepad forwarding connects cleanly instead of aborting.
+    let effective_mouse = if !settings.video_enabled && settings.mouse_mode == InputMode::Sdk {
+        InputMode::Disabled
+    } else {
+        settings.mouse_mode
+    };
+
     let mut args = vec![
         format!("--gamepad={}", settings.gamepad_mode.as_arg()),
         format!("--keyboard={}", settings.keyboard_mode.as_arg()),
-        format!("--mouse={}", settings.mouse_mode.as_arg()),
+        format!("--mouse={}", effective_mouse.as_arg()),
         "--window-title".into(),
         "Nepi DriftBridge - Phone".into(),
     ];
@@ -380,8 +388,10 @@ pub fn build_scrcpy_args(phone_serial: Option<&str>, settings: &ScrcpySettings) 
     if settings.kill_adb_on_close {
         args.push("--kill-adb-on-close".into());
     }
-    if let Some(orient) = settings.orientation.as_arg() {
-        args.push(format!("--display-orientation={orient}"));
+    if settings.video_enabled {
+        if let Some(orient) = settings.orientation.as_arg() {
+            args.push(format!("--display-orientation={orient}"));
+        }
     }
 
     if settings.wifi_enabled {
@@ -686,6 +696,18 @@ OFF001\toffline transport_id:3
         ] {
             assert!(args.contains(&expected.to_string()), "missing {expected} in {args:?}");
         }
+    }
+
+    #[test]
+    fn no_video_disables_sdk_mouse_automatically() {
+        let mut s = ScrcpySettings::default();
+        s.video_enabled = false;
+        s.mouse_mode = InputMode::Sdk;
+        let args = build_scrcpy_args(None, &s);
+        assert!(args.contains(&"--no-video".to_string()));
+        assert!(args.contains(&"--gamepad=uhid".to_string()));
+        assert!(args.contains(&"--mouse=disabled".to_string()));
+        assert!(!args.contains(&"--mouse=sdk".to_string()));
     }
 
     #[test]
